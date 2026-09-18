@@ -198,8 +198,6 @@ Accesible desde el menú de usuario, visible solo para cuentas administrativas.
 | Integrante | Instagram |
 |------------|-----------|
 | Felipe Nicolás Campos Cisneros | [@niicofel](https://www.instagram.com/niicofel/) |
-| Elian Emanuel Valenzuela Álvarez | [@elian.valenzuela.16](https://www.instagram.com/elian.valenzuela.16/) |
-| Rafael Chiriboga | [@rafachiriboga](https://www.instagram.com/rafachiriboga/) |
 
 PUCE TEC · Unidad Académica de Formación Técnica y Tecnológica  
 Quito, Ecuador · Agosto 2026
