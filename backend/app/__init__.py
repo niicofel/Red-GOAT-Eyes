@@ -8,7 +8,6 @@ import logging
 from datetime import timedelta
 
 from flask import Flask, jsonify, send_from_directory
-from flask_cors import CORS
 
 from app.config import Config, RAIZ_PROYECTO
 from app.database import iniciar_pool, probar_conexion
@@ -36,8 +35,8 @@ def create_app():
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=Config.SESION_DURACION_HORAS)
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SECURE"] = not Config.DEBUG
 
-    CORS(app, supports_credentials=True)
 
     iniciar_pool()
     registrar_blueprints(app)
