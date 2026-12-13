@@ -340,9 +340,7 @@ COMMENT ON VIEW v_catalogo_publico IS
     'Catalogo que consume el frontend. Una fila por producto, con el stock sumado de todas sus tallas';
 
 
-GRANT SELECT ON v_catalogo_publico TO rge_app_read;
-GRANT SELECT ON v_catalogo_publico TO rge_app_write;
-GRANT SELECT ON v_catalogo_publico TO rge_admin;
+
 
 
 SELECT table_name AS vista

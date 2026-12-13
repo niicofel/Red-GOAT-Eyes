@@ -12,11 +12,10 @@ CREATE SEQUENCE IF NOT EXISTS seq_codigo_pedido
 
 COMMENT ON SEQUENCE seq_codigo_pedido IS 'Numerador de codigos de pedido. Evita colisiones por concurrencia';
 
-SELECT setval(
-    'seq_codigo_pedido',
-    COALESCE((SELECT MAX(SUBSTRING(codigo_pedido FROM 10 FOR 4)::INT) FROM pedido), 0),
-    TRUE
-);
+SELECT setval('seq_codigo_pedido',
+              COALESCE(MAX(SUBSTRING(codigo_pedido FROM 10 FOR 4)::INT), 1),
+              MAX(codigo_pedido) IS NOT NULL)
+FROM   pedido;
 
 
 

@@ -14,9 +14,7 @@ BEGIN
         v_faltantes := v_faltantes || E'\n  - 01_schema.sql (no existe la tabla producto)';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM producto) THEN
-        v_faltantes := v_faltantes || E'\n  - 02_seed.sql (la tabla producto esta vacia)';
-    END IF;
+
 
     IF NOT EXISTS (SELECT 1 FROM pg_proc p
                    JOIN pg_namespace n ON n.oid = p.pronamespace
