@@ -16,5 +16,21 @@ services:
       timeout: 5s
       retries: 10
 
+  web:
+    build: ./web
+    container_name: rge_web
+    env_file: .env
+    environment:
+      DB_HOST: db                    # dentro de Docker la base se llama "db", no localhost
+      TZ: America/Guayaquil
+    command: python manage.py runserver 0.0.0.0:8005   # desarrollo: se recarga al guardar
+    volumes:
+      - ./web:/app
+    ports:
+      - "8005:8005"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
