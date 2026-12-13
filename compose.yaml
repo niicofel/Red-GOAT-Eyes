@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:18
+    container_name: rge_db
+    env_file: .env
+    environment:
+      TZ: America/Guayaquil          # tus TIMESTAMP no llevan zona; sin esto quedarian en UTC
+    ports:
+      - "5433:5432"                  # 5433 para no chocar con tu PostgreSQL local
+    volumes:
+      - pgdata:/var/lib/postgresql   # en postgres:18 se monta aqui, ya no en /data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
