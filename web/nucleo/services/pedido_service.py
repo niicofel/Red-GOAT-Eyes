@@ -5,7 +5,9 @@
 # ============================================================
 from decimal import ROUND_HALF_UP, Decimal
 
-from nucleo.config import Config
+from django.db import transaction
+
+from nucleo.database import consultar_valor
 from nucleo.repositories.pedido_repository import PedidoRepository
 from nucleo.repositories.producto_repository import ProductoRepository
 from nucleo.repositories.usuario_repository import UsuarioRepository
@@ -21,7 +23,9 @@ from nucleo.utils.validadores import validar_cantidad, validar_email, validar_en
 # ---------------- La clase ----------------
 class PedidoService:
 
-    IVA = Decimal(str(Config.IVA_PORCENTAJE))
+    @staticmethod
+    def _tasa_iva():
+        return Decimal(consultar_valor("SELECT fn_tasa_iva() AS tasa"))
 
     def __init__(self, pedido_repo=None, producto_repo=None, usuario_repo=None):
         self._pedidos = pedido_repo or PedidoRepository()
@@ -59,7 +63,7 @@ class PedidoService:
             })
 
         subtotal = subtotal.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        iva = (subtotal * self.IVA).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        iva = (subtotal * self._tasa_iva()).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         return {
             "items": detalle,
@@ -86,10 +90,6 @@ class PedidoService:
 
         validar_email(datos.get("email"))
 
-        id_direccion = datos.get("id_direccion")
-        if not id_direccion:
-            id_direccion = self._resolver_direccion(id_cliente, datos)
-
         id_metodo = validar_entero(datos.get("id_metodo_pago"), "id_metodo_pago", minimo=1)
 
         limpios = [{"id_producto_talla": validar_entero(i.get("id_producto_talla"),
@@ -97,12 +97,20 @@ class PedidoService:
                     "cantidad": validar_cantidad(i.get("cantidad"))}
                    for i in items]
 
-        codigo = self._pedidos.registrar(id_cliente, id_direccion, id_metodo,
-                                         limpios, datos.get("observaciones"))
-        if codigo is None:
-            raise ErrorValidacion("pedido", "No se pudo registrar el pedido")
+        # Todo o nada: direccion nueva, pedido y paso a Pagado en una sola transaccion.
+        # Si algo falla, PostgreSQL deshace todo y el stock queda como estaba.
+        with transaction.atomic():
+            id_direccion = datos.get("id_direccion")
+            if not id_direccion:
+                id_direccion = self._resolver_direccion(id_cliente, datos)
 
-        self._pedidos.cambiar_estado(codigo, "Pagado")
+            codigo = self._pedidos.registrar(id_cliente, id_direccion, id_metodo,
+                                             limpios, datos.get("observaciones"))
+            if codigo is None:
+                raise ErrorValidacion("pedido", "No se pudo registrar el pedido")
+
+            self._pedidos.cambiar_estado(codigo, "Pagado")
+
         return self._pedidos.obtener_por_codigo(codigo)
 
 

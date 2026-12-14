@@ -1,5 +1,8 @@
+# ============================================================
+# HOODIE
 # Un hoodie con gramaje de 400 gsm o mas se considera premium
 # (es informativo, no cambia el precio).
+# ============================================================
 
 from nucleo.models.producto import Producto
 

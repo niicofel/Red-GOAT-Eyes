@@ -2,12 +2,17 @@
 # CORREO SERVICE
 # Manda los correos por SMTP (Gmail).
 # PostgreSQL no puede mandar correos porque no tiene cliente SMTP.
-# Por eso la base ENCOLA en la tabla envio_correo y Flask ENVIA.
+# Por eso la base ENCOLA en la tabla envio_correo y Django ENVIA.
+# Todo texto que viene del usuario o de la base se escapa con
+# escape() antes de ponerlo en el HTML del correo.
 # ============================================================
 import logging
 import smtplib
 import threading
 from email.message import EmailMessage
+from html import escape
+
+from django.db import connections
 
 from nucleo.config import Config
 from nucleo.repositories.pedido_repository import PedidoRepository
@@ -50,7 +55,7 @@ class CorreoService:
     def probar_conexion(self):
         if not self.configurado:
             return {"configurado": False,
-                    "mensaje": "Falta SMTP_USUARIO o SMTP_CLAVE en backend/.env"}
+                    "mensaje": "Falta SMTP_USUARIO o SMTP_CLAVE en el archivo .env"}
 
         try:
             servidor = self._conectar()
@@ -66,7 +71,8 @@ class CorreoService:
 
 
 # ---------------- Armar el correo del recibo ----------------
-# Lleva version en texto, version en HTML y el PDF adjunto
+# Lleva version en texto, version en HTML y el PDF adjunto.
+# La version en texto no se escapa: el texto plano no interpreta HTML.
     def _armar_mensaje(self, destinatario, asunto, pedido, adjunto):
         mensaje = EmailMessage()
         mensaje["From"] = Config.SMTP_REMITENTE or Config.SMTP_USUARIO
@@ -92,21 +98,24 @@ class CorreoService:
     @staticmethod
 
 # ---------------- Version bonita del correo ----------------
+# Los textos se escapan; los montos son numeros y no necesitan escape
     def _cuerpo_html(pedido):
-        codigo = pedido.get("codigo_pedido", "")
-        cliente = pedido.get("cliente", "")
+        codigo = escape(str(pedido.get("codigo_pedido", "")))
+        cliente = escape(str(pedido.get("cliente", "")))
         total = float(pedido.get("total") or 0)
         subtotal = float(pedido.get("subtotal") or 0)
         iva = float(pedido.get("iva") or 0)
-        direccion = pedido.get("direccion", "")
-        metodo = pedido.get("metodo_pago", "")
+        direccion = escape(str(pedido.get("direccion", "")))
+        metodo = escape(str(pedido.get("metodo_pago") or ""))
 
         filas = ""
         for linea in pedido.get("detalles") or []:
+            producto = escape(str(linea.get("producto", "")))
+            cantidad = int(linea.get("cantidad") or 0)
             filas += (
                 "<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee'>{linea.get('producto','')}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;text-align:center'>{linea.get('cantidad',0)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee'>{producto}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;text-align:center'>{cantidad}</td>"
                 f"<td style='padding:8px;border-bottom:1px solid #eee;text-align:right'>"
                 f"${float(linea.get('subtotal_linea') or 0):,.2f}</td>"
                 "</tr>")
@@ -163,7 +172,7 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
         resumen = {"pendientes": 0, "enviados": 0, "fallidos": 0, "detalles": []}
 
         if not self.configurado:
-            resumen["detalles"].append("SMTP no configurado: falta SMTP_CLAVE en backend/.env")
+            resumen["detalles"].append("SMTP no configurado: falta SMTP_CLAVE en el archivo .env")
             return resumen
 
         try:
@@ -277,7 +286,10 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
     @staticmethod
 
 # ---------------- Version HTML del aviso de contacto ----------------
+# Todo lo que escribio el visitante se escapa: si pone <a href=...> o
+# <script>, en el correo se ve como texto y nunca como un enlace o codigo
     def _html_contacto(datos):
+        datos = {clave: escape(str(valor)) for clave, valor in datos.items()}
         return f"""<html><body style="margin:0;padding:24px;background:#f5f5f5;
 font-family:Arial,Helvetica,sans-serif;color:#111">
 <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden">
@@ -329,6 +341,8 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
         hilo.start()
         return True
 
+# En Django cada hilo abre su propia conexion a la base. Un hilo creado
+# a mano no la cierra solo, asi que se cierra al terminar la tarea.
     def _tarea_segundo_plano(self, limite):
         try:
             resumen = self.enviar_pendientes(limite)
@@ -336,3 +350,5 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
                      resumen["enviados"], resumen["fallidos"])
         except Exception:
             log.exception("Error inesperado procesando la cola de correos")
+        finally:
+            connections.close_all()

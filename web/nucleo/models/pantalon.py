@@ -1,8 +1,9 @@
 # ============================================================
 # PANTALON
-# Los cortes Carpenter y Workwear llevan refuerzos y
-# cuestan 5% mas por tenerlos.
+# Los cortes Carpenter y Workwear llevan refuerzos
+# (es informativo, no cambia el precio).
 # ============================================================
+
 from nucleo.models.producto import Producto
 
 

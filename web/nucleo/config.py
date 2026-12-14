@@ -24,9 +24,6 @@ class Config:
     # ---------------- Seguridad ----------------
     BCRYPT_ROUNDS = _entero("BCRYPT_ROUNDS", 12)
 
-    # ---------------- Negocio ----------------
-    # Provisional: en la fase 4C se lee de fn_tasa_iva() para que exista un solo IVA
-    IVA_PORCENTAJE = 0.15
 
     # ---------------- Correo SMTP ----------------
     SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
