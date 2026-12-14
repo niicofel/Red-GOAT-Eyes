@@ -31,7 +31,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "api.errores.ErroresApiMiddleware",
 ]
+
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -81,6 +83,7 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+CSRF_FAILURE_VIEW = "api.errores.csrf_fallido"
 
 
 # ---------------- Idioma y hora ----------------
@@ -92,3 +95,26 @@ USE_I18N = True
 USE_TZ = False
 
 STATIC_URL = "static/"
+
+
+
+# ---------------- Registro (logs) ----------------
+# Muestra en "docker compose logs web" los avisos del nucleo y de la API,
+# con el mismo formato que usaba Flask
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {
+            "format": "%(asctime)s  %(levelname)-7s  %(name)s  %(message)s",
+            "datefmt": "%H:%M:%S",
+        },
+    },
+    "handlers": {
+        "consola": {"class": "logging.StreamHandler", "formatter": "simple"},
+    },
+    "loggers": {
+        "nucleo": {"handlers": ["consola"], "level": "INFO"},
+        "api": {"handlers": ["consola"], "level": "INFO"},
+    },
+}
