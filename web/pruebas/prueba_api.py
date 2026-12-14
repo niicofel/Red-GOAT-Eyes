@@ -22,8 +22,10 @@ django.setup()
 
 from api.errores import ErroresApiMiddleware
 from api.respuestas import leer_json, parametro_entero
+from api.sesion import requiere_admin, requiere_sesion
 from api.vistas import contacto
 from django.db import transaction
+from django.http import JsonResponse
 from django.test import Client, RequestFactory
 from nucleo.database import ErrorBaseDatos, consultar_valor
 from nucleo.utils.excepciones import (
@@ -259,6 +261,146 @@ def probar_contacto():
                   respuesta.status_code == 405 and respuesta["Allow"] == "POST")
         logging.disable(logging.NOTSET)
 
+# ---------------- 5C: decoradores de sesion ----------------
+# Se prueban sobre una vista de mentira; la sesion se simula con un diccionario
+def probar_decoradores():
+    titulo("DECORADORES: requiere_sesion y requiere_admin")
+
+    def vista(request):
+        return JsonResponse({"ok": True})
+
+    def pedir(vista_protegida, sesion):
+        peticion = FABRICA.get("/api/x")
+        peticion.session = sesion
+        return vista_protegida(peticion)
+
+    def error(respuesta):
+        return json.loads(respuesta.content).get("error")
+
+    anonimo = {}
+    cliente = {"id_usuario": 10, "rol": "cliente"}
+    admin_consulta = {"id_usuario": 20, "rol": "administrador", "nivel_acceso": 1}
+    admin_total = {"id_usuario": 21, "rol": "administrador", "nivel_acceso": 3}
+
+    con_sesion = requiere_sesion(vista)
+    admin_nivel_2 = requiere_admin(nivel_minimo=2)(vista)
+
+    respuesta = pedir(con_sesion, anonimo)
+    comprobar("requiere_sesion: sin sesion responde 401 SIN_SESION",
+              respuesta.status_code == 401 and error(respuesta) == "SIN_SESION")
+    comprobar("requiere_sesion: un cliente pasa", pedir(con_sesion, cliente).status_code == 200)
+
+    respuesta = pedir(admin_nivel_2, anonimo)
+    comprobar("requiere_admin: sin sesion responde 401", respuesta.status_code == 401)
+    respuesta = pedir(admin_nivel_2, cliente)
+    comprobar("requiere_admin: un cliente recibe 403 PERMISO_DENEGADO",
+              respuesta.status_code == 403 and error(respuesta) == "PERMISO_DENEGADO")
+    comprobar("requiere_admin(2): un admin de nivel 1 recibe 403",
+              pedir(admin_nivel_2, admin_consulta).status_code == 403)
+    comprobar("requiere_admin(2): un admin de nivel 3 pasa",
+              pedir(admin_nivel_2, admin_total).status_code == 200)
+
+
+# ---------------- 5C: cuentas, como lo haria el navegador ----------------
+# Este navegador exige CSRF como uno real: primero pide /api/auth/sesion
+# para recibir la cookie csrftoken y despues la manda en la cabecera
+# X-CSRFToken de cada POST. Es justo lo que hara rgeApi() en la fase 6.
+def probar_cuentas():
+    titulo("CUENTAS: registro, sesion, direcciones, login y logout")
+    navegador = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+
+    def enviar(ruta, datos=None):
+        return navegador.post(ruta, datos or {}, content_type="application/json",
+                              HTTP_X_CSRFTOKEN=navegador.cookies["csrftoken"].value)
+
+    def sesion_actual():
+        return navegador.get("/api/auth/sesion").json()
+
+    logging.disable(logging.WARNING)  # los errores de esta seccion son a proposito
+
+    comprobar("Sin login, /api/auth/sesion dice autenticado false",
+              sesion_actual() == {"autenticado": False, "usuario": None})
+    comprobar("Esa primera visita deja la cookie csrftoken", "csrftoken" in navegador.cookies)
+    token_viejo = navegador.cookies["csrftoken"].value
+
+    # --- Registro ---
+    cuenta = {"email": "api.prueba@example.com", "password": "clave-segura-123",
+              "nombres": "Cliente", "apellidos": "Prueba Api", "cedula": "1712345675",
+              "telefono": "0991234567", "id_ciudad": 1}
+    respuesta = enviar("/api/auth/registro", cuenta)
+    usuario = respuesta.json().get("usuario") or {}
+    comprobar("POST /api/auth/registro crea la cuenta: 201 con rol cliente",
+              respuesta.status_code == 201 and usuario.get("rol") == "cliente")
+    comprobar("El registro deja la sesion abierta",
+              sesion_actual()["usuario"]["email"] == cuenta["email"])
+    comprobar("La cookie de sesion es HttpOnly (el JavaScript no puede leerla)",
+              bool(navegador.cookies["sessionid"]["httponly"]))
+    comprobar("El token CSRF cambia al iniciar sesion",
+              navegador.cookies["csrftoken"].value != token_viejo)
+    respuesta = navegador.post("/api/auth/logout", HTTP_X_CSRFTOKEN=token_viejo)
+    comprobar("El token de antes del login ya no sirve: 403", respuesta.status_code == 403)
+
+    respuesta = enviar("/api/auth/registro", cuenta)
+    comprobar("Registrar el mismo correo otra vez: 409 USUARIO_DUPLICADO",
+              respuesta.status_code == 409 and respuesta.json()["error"] == "USUARIO_DUPLICADO")
+    respuesta = enviar("/api/auth/registro", {**cuenta, "email": "otro@example.com",
+                                              "password": "corta"})
+    comprobar("Una contrasena corta: 400 que senala el campo password",
+              respuesta.status_code == 400 and respuesta.json()["campo"] == "password")
+
+    # --- Direcciones ---
+    comprobar("Un cliente nuevo no tiene direcciones",
+              navegador.get("/api/auth/direcciones").json()["total"] == 0)
+    direccion = {"id_ciudad": 1, "calle_principal": "Av. Remigio Crespo",
+                 "calle_secundaria": "Agustin Cueva", "numeracion": "4-56",
+                 "referencia": "Frente al parque", "es_principal": True}
+    respuesta = enviar("/api/auth/direcciones", direccion)
+    comprobar("POST /api/auth/direcciones la crea: 201 con su id",
+              respuesta.status_code == 201 and respuesta.json()["id_direccion"] is not None)
+    datos = navegador.get("/api/auth/direcciones").json()
+    comprobar("Ahora tiene 1 direccion y es la principal",
+              datos["total"] == 1 and datos["direcciones"][0]["es_principal"] is True)
+    respuesta = enviar("/api/auth/direcciones", {**direccion, "calle_principal": "Av."})
+    comprobar("Una calle demasiado corta: 400 que senala calle_principal",
+              respuesta.status_code == 400 and respuesta.json()["campo"] == "calle_principal")
+
+    # --- Contacto con sesion ---
+    with mock.patch.object(contacto._repo, "registrar", wraps=contacto._repo.registrar) as registrar, \
+         mock.patch.object(contacto._correo, "notificar_contacto_en_segundo_plano"):
+        enviar("/api/contacto", {"asunto": "Reclamo", "nombre": "Cliente Prueba Api",
+                                 "email": cuenta["email"], "id_ciudad": 1,
+                                 "descripcion": "Mi pedido llego con un dia de retraso"})
+        comprobar("Con sesion, el mensaje de contacto queda ligado al cliente",
+                  registrar.call_args.args[5] == usuario["id_usuario"])
+
+    # --- Logout y login ---
+    respuesta = enviar("/api/auth/logout")
+    comprobar("POST /api/auth/logout cierra la sesion",
+              respuesta.status_code == 200 and sesion_actual()["autenticado"] is False)
+    respuesta = navegador.get("/api/auth/direcciones")
+    comprobar("Sin sesion, las direcciones responden 401 SIN_SESION",
+              respuesta.status_code == 401 and respuesta.json()["error"] == "SIN_SESION")
+
+    respuesta = enviar("/api/auth/login", {"email": cuenta["email"], "password": "otra-clave"})
+    comprobar("Login con clave incorrecta: 401 CREDENCIALES_INVALIDAS",
+              respuesta.status_code == 401
+              and respuesta.json()["error"] == "CREDENCIALES_INVALIDAS")
+    respuesta = enviar("/api/auth/login", {"email": "API.Prueba@Example.com",
+                                           "password": cuenta["password"]})
+    comprobar("Login correcto, aunque el correo venga con mayusculas",
+              respuesta.status_code == 200
+              and respuesta.json()["usuario"]["id_usuario"] == usuario["id_usuario"])
+
+    # --- El administrador creado por 09_administrador.sh ---
+    enviar("/api/auth/logout")
+    respuesta = enviar("/api/auth/login", {"email": os.environ.get("RGE_ADMIN_EMAIL"),
+                                           "password": os.environ.get("RGE_ADMIN_PASSWORD")})
+    actual = sesion_actual()["usuario"] or {}
+    comprobar("El administrador del .env entra con rol administrador y nivel 3",
+              respuesta.status_code == 200 and actual.get("rol") == "administrador"
+              and actual.get("nivel_acceso") == 3)
+
+    logging.disable(logging.NOTSET)
 
 def main():
     print()
@@ -273,6 +415,8 @@ def main():
         probar_ayudantes()
         probar_productos()
         probar_contacto()
+        probar_decoradores()
+        probar_cuentas()
         transaction.set_rollback(True)
 
     print()

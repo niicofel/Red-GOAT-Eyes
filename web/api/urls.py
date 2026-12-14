@@ -5,7 +5,7 @@
 # ============================================================
 from django.urls import path
 
-from api.vistas import categorias, contacto, productos
+from api.vistas import auth, categorias, contacto, productos
 
 urlpatterns = [
     # ---------------- Catalogos ----------------
@@ -23,4 +23,12 @@ urlpatterns = [
     # ---------------- Contacto ----------------
     path("contacto", contacto.enviar),
     path("contacto/asuntos", contacto.asuntos),
+
+
+    # ---------------- Cuentas y sesion ----------------
+    path("auth/login", auth.login),
+    path("auth/registro", auth.registro),
+    path("auth/logout", auth.logout),
+    path("auth/sesion", auth.sesion),
+    path("auth/direcciones", auth.direcciones),
 ]
