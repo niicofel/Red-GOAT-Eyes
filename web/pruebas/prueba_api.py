@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import sys
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
@@ -21,6 +22,7 @@ django.setup()
 
 from api.errores import ErroresApiMiddleware
 from api.respuestas import leer_json, parametro_entero
+from api.vistas import contacto
 from django.db import transaction
 from django.test import Client, RequestFactory
 from nucleo.database import ErrorBaseDatos, consultar_valor
@@ -166,6 +168,98 @@ def probar_ayudantes():
               parametro_entero(FABRICA.get("/api/x"), "limite", 100) == 100)
 
 
+# ---------------- 5B: productos ----------------
+def probar_productos():
+    titulo("PRODUCTOS: catalogo, busqueda, detalle y disponibilidad")
+    respuesta = NAVEGADOR.get("/api/productos")
+    datos = respuesta.json()
+    comprobar("GET /api/productos devuelve los 24 productos",
+              respuesta.status_code == 200 and datos["total"] == 24 == len(datos["productos"]))
+
+    datos = NAVEGADOR.get("/api/productos?categoria=hoodies").json()
+    comprobar("?categoria=hoodies devuelve solo hoodies",
+              datos["total"] > 0
+              and all(p["categoria_slug"] == "hoodies" for p in datos["productos"]))
+
+    datos = NAVEGADOR.get("/api/productos?q=cold").json()
+    comprobar("?q=cold encuentra COLD SPIRIT",
+              "RGE-HOO-004" in [p["codigo"] for p in datos["productos"]])
+
+    datos = NAVEGADOR.get("/api/productos/destacados").json()
+    comprobar("Los destacados son 8 como maximo y todos destacados",
+              0 < datos["total"] <= 8 and all(p["destacado"] for p in datos["productos"]))
+
+    respuesta = NAVEGADOR.get("/api/productos/RGE-HOO-004")
+    datos = respuesta.json()
+    comprobar("El detalle de COLD SPIRIT trae sus 4 tallas",
+              respuesta.status_code == 200
+              and [t["nombre_talla"] for t in datos["tallas"]] == ["S", "M", "L", "XL"])
+
+    logging.disable(logging.WARNING)  # el 404 es a proposito
+    respuesta = NAVEGADOR.get("/api/productos/RGE-XXX-999")
+    logging.disable(logging.NOTSET)
+    comprobar("Un codigo que no existe: 404 PRODUCTO_NO_ENCONTRADO",
+              respuesta.status_code == 404
+              and respuesta.json()["error"] == "PRODUCTO_NO_ENCONTRADO")
+
+    id_talla = datos["tallas"][0]["id_producto_talla"]
+    ruta = f"/api/productos/disponibilidad/{id_talla}"
+    comprobar("Hay stock para 2 unidades",
+              NAVEGADOR.get(ruta + "?cantidad=2").json()["disponible"] is True)
+    comprobar("No hay stock para 999 unidades",
+              NAVEGADOR.get(ruta + "?cantidad=999").json()["disponible"] is False)
+    comprobar("?cantidad=abc se toma como 1",
+              NAVEGADOR.get(ruta + "?cantidad=abc").json()["cantidad"] == 1)
+
+
+# ---------------- 5B: contacto ----------------
+# mock.patch.object cambia un metodo por un "espia" mientras dura el with:
+#   - registrar: se ejecuta de verdad (wraps) y ademas se anota con que datos se llamo
+#   - el aviso por correo: se reemplaza para no enviar correos reales
+def probar_contacto():
+    titulo("CONTACTO: asuntos y envio de mensajes")
+    datos = NAVEGADOR.get("/api/contacto/asuntos").json()
+    comprobar("Hay 3 asuntos: Consulta, Reclamo y Sugerencia",
+              [a["nombre"] for a in datos["asuntos"]] == ["Consulta", "Reclamo", "Sugerencia"])
+
+    mensaje = {"asunto": "Consulta", "nombre": "Cliente de prueba",
+               "email": "Prueba@Example.com", "id_ciudad": 1,
+               "descripcion": "Quisiera saber si tendran tallas XXL"}
+
+    with mock.patch.object(contacto._repo, "registrar", wraps=contacto._repo.registrar) as registrar, \
+         mock.patch.object(contacto._correo, "notificar_contacto_en_segundo_plano") as aviso:
+
+        respuesta = NAVEGADOR.post("/api/contacto", mensaje, content_type="application/json")
+        comprobar("POST /api/contacto responde 201",
+                  respuesta.status_code == 201 and respuesta.json()["mensaje"] == "Mensaje enviado")
+        comprobar("Se guarda con el correo en minusculas y sin cliente (no hay sesion)",
+                  registrar.call_args.args == ("Consulta", 1, "Cliente de prueba",
+                                               "prueba@example.com",
+                                               "Quisiera saber si tendran tallas XXL", None))
+        comprobar("Se avisa por correo con el nombre de la ciudad",
+                  aviso.call_count == 1 and aviso.call_args.args[0]["ciudad"] == "Cuenca")
+
+        logging.disable(logging.WARNING)  # los errores siguientes son a proposito
+        casos = [("asunto", "Otro"), ("nombre", "Al"),
+                 ("email", "no-es-un-correo"), ("descripcion", "Hola"), ("id_ciudad", "abc")]
+        for campo, valor in casos:
+            respuesta = NAVEGADOR.post("/api/contacto", {**mensaje, campo: valor},
+                                       content_type="application/json")
+            comprobar(f"{campo} invalido: 400 que senala el campo {campo}",
+                      respuesta.status_code == 400 and respuesta.json()["campo"] == campo)
+        comprobar("Ningun mensaje invalido llega a la base", registrar.call_count == 1)
+
+        respuesta = NAVEGADOR_ESTRICTO.post("/api/contacto", mensaje,
+                                            content_type="application/json")
+        comprobar("Sin token CSRF el mensaje se rechaza con 403",
+                  respuesta.status_code == 403 and registrar.call_count == 1)
+
+        respuesta = NAVEGADOR.get("/api/contacto")
+        comprobar("GET /api/contacto no se permite: solo POST",
+                  respuesta.status_code == 405 and respuesta["Allow"] == "POST")
+        logging.disable(logging.NOTSET)
+
+
 def main():
     print()
     print("#" * 66)
@@ -177,6 +271,8 @@ def main():
         probar_errores_http()
         probar_traduccion()
         probar_ayudantes()
+        probar_productos()
+        probar_contacto()
         transaction.set_rollback(True)
 
     print()
