@@ -124,3 +124,8 @@ def consultar_todos_admin(sql, parametros=None):
 
 def consultar_uno_admin(sql, parametros=None):
     return _correr("panel", sql, parametros, "uno")
+
+
+# Para lo que solo el rol del panel puede modificar (marcar mensajes)
+def ejecutar_admin(sql, parametros=None):
+    return _correr("panel", sql, parametros, "filas")

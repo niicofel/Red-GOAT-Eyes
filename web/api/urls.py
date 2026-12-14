@@ -27,6 +27,7 @@ urlpatterns = [
     path("contacto", contacto.enviar),
     path("contacto/asuntos", contacto.asuntos),
     path("contacto/mensajes", contacto.mensajes),
+    path("contacto/mensajes/<int:id_mensaje>", contacto.marcar),
 
     # ---------------- Cuentas y sesion ----------------
     path("auth/login", auth.login),

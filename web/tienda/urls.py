@@ -27,6 +27,6 @@ urlpatterns = [
     # ---------------- Contacto (6E) ----------------
     path("contacto/", views.contacto, name="contacto"),
 
-    # ---------------- Pendiente de migrar (fase 6F) ----------------
-    path("panel/", views.proximamente, {"titulo": "Panel de administración"}, name="panel"),
+    # ---------------- Panel de administracion (6F) ----------------
+    path("panel/", views.panel, name="panel"),
 ]

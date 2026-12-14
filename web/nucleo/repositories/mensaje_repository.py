@@ -4,7 +4,7 @@
 # Detalle importante: la aplicacion puede ESCRIBIR mensajes pero
 # no leerlos, por eso listar() usa la conexion administrativa.
 # ============================================================
-from nucleo.database import consultar_todos_admin
+from nucleo.database import consultar_todos_admin, ejecutar_admin
 from nucleo.repositories.base_repository import BaseRepository
 
 
@@ -62,6 +62,25 @@ class MensajeRepository(BaseRepository):
             datos.pop("fecha_respuesta", None)
             salida.append(datos)
         return salida
+
+# ---------------- Marcar un mensaje desde el panel ----------------
+# Tambien con la conexion del panel: solo rge_admin puede hacer UPDATE.
+# Devuelven False si el mensaje no existe.
+    def marcar_leido(self, id_mensaje):
+        return ejecutar_admin(
+            "UPDATE mensaje_contacto SET leido = TRUE WHERE id_mensaje = %s",
+            (id_mensaje,)) > 0
+
+# Si ya estaba respondido, se conserva quien y cuando respondio primero
+    def marcar_respondido(self, id_mensaje, id_administrador):
+        return ejecutar_admin("""
+            UPDATE mensaje_contacto
+            SET    leido = TRUE,
+                   respondido_por = COALESCE(respondido_por, %s),
+                   fecha_respuesta = COALESCE(fecha_respuesta, CURRENT_TIMESTAMP)
+            WHERE  id_mensaje = %s
+        """, (id_administrador, id_mensaje)) > 0
+
 
 
 # ---------------- Nombre de una ciudad por su id ----------------

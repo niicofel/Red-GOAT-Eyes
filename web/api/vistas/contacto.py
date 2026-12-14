@@ -4,7 +4,7 @@
 # lista de mensajes (panel). Antes: routes/contacto_bp.py
 # ============================================================
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from nucleo.repositories import MensajeRepository
 from nucleo.services import CorreoService
 from nucleo.utils.validadores import (
@@ -14,7 +14,7 @@ from nucleo.utils.validadores import (
     validar_opcion,
 )
 
-from api.respuestas import leer_json, parametro_entero
+from api.respuestas import error_json, leer_json, parametro_entero
 from api.sesion import requiere_admin, usuario_actual
 
 _repo = MensajeRepository()
@@ -35,6 +35,24 @@ def mensajes(request):
     limite = parametro_entero(request, "limite", 100)
     datos = _repo.listar(limite)
     return JsonResponse({"total": len(datos), "mensajes": datos})
+
+# ---------------- Marcar un mensaje como leido o respondido (solo admin) ----------------
+# PATCH /api/contacto/mensajes/5  con  {"accion": "leido"}  o  {"accion": "respondido"}
+@require_http_methods(["PATCH"])
+@requiere_admin()
+def marcar(request, id_mensaje):
+    accion = validar_opcion(leer_json(request).get("accion"), "accion", ["leido", "respondido"])
+
+    if accion == "leido":
+        existe = _repo.marcar_leido(id_mensaje)
+    else:
+        existe = _repo.marcar_respondido(id_mensaje, usuario_actual(request)["id_usuario"])
+
+    if not existe:
+        return error_json("NO_ENCONTRADO", "No existe el mensaje", 404)
+    return JsonResponse({"mensaje": "Mensaje actualizado",
+                         "estado": "Leido" if accion == "leido" else "Respondido"})
+
 
 
 # ---------------- Recibir un mensaje ----------------

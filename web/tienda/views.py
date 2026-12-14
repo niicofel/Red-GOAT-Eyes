@@ -9,6 +9,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
+from nucleo.models import Pedido
 from nucleo.repositories import MensajeRepository
 from nucleo.services import AuthService, PedidoService, ProductoService
 
@@ -153,9 +154,20 @@ def contacto(request):
     })
 
 
-# ---------------- Paginas que todavia no se migran ----------------
-# Muestran un aviso con el menu ya funcionando. En cada parte de la
-# fase 6 una de estas rutas pasa a tener su propia vista y plantilla.
+# ---------------- Panel de administracion ----------------
+# Solo entra un administrador. Los datos de cada pestana los pide
+# admin.js a la API; aqui se decide que puede hacer segun su nivel
+# y se le pasan las transiciones de estado de los pedidos.
 @require_GET
-def proximamente(request, titulo, **kwargs):
-    return render(request, "proximamente.html", {"titulo": titulo})
+def panel(request):
+    actual = usuario_actual(request)
+    if actual is None:
+        return redirect("login")
+    if actual["rol"] != "administrador":
+        return redirect("inicio")
+
+    return render(request, "panel.html", {
+        "admin": actual,
+        "puede_gestionar": actual["nivel_acceso"] >= 2,
+        "transiciones": Pedido.TRANSICIONES,
+    })

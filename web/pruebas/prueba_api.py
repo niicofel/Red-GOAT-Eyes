@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import sys
+from importlib import import_module
 from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -24,10 +25,16 @@ from api.errores import CODIGOS_HTTP, ErroresApiMiddleware
 from api.respuestas import leer_json, parametro_entero
 from api.sesion import requiere_admin, requiere_sesion
 from api.vistas import contacto, pedidos
+from django.conf import settings
 from django.db import transaction
 from django.http import JsonResponse
 from django.test import Client, RequestFactory
-from nucleo.database import ErrorBaseDatos, consultar_valor, ejecutar
+from nucleo.database import (
+    ErrorBaseDatos,
+    consultar_uno_admin,
+    consultar_valor,
+    ejecutar,
+)
 from nucleo.utils.excepciones import (
     CarritoVacio,
     CredencialesInvalidas,
@@ -689,6 +696,71 @@ def probar_panel():
 
     logging.disable(logging.NOTSET)
 
+# ---------------- 6F: marcar mensajes desde el panel ----------------
+# Esta ruta escribe con la conexion del panel (rge_panel), que NO entra en el
+# ROLLBACK de esta prueba. Por eso se prueba con un mensaje que no existe (el
+# UPDATE real corre y no toca nada) y con un espia para el caso normal.
+def navegador_con_sesion(**datos):
+    navegador = Client(HTTP_HOST="localhost")
+    sesion = import_module(settings.SESSION_ENGINE).SessionStore()
+    sesion.update(datos)
+    sesion.save()
+    navegador.cookies[settings.SESSION_COOKIE_NAME] = sesion.session_key
+    return navegador
+
+
+# Hace un PATCH y devuelve solo el codigo HTTP
+def codigo_patch(navegador, ruta, datos):
+    return navegador.patch(ruta, datos, content_type="application/json").status_code
+
+
+def probar_marcar_mensajes():
+    titulo("PANEL: marcar mensajes como leidos o respondidos")
+    logging.disable(logging.CRITICAL)  # los errores de esta seccion son a proposito
+
+    puede_panel = consultar_uno_admin(
+        "SELECT has_table_privilege(current_user, 'mensaje_contacto', 'UPDATE') AS puede")["puede"]
+    puede_tienda = consultar_valor(
+        "SELECT has_table_privilege(current_user, 'mensaje_contacto', 'UPDATE') AS puede")
+    comprobar("En la base, el panel (rge_panel) puede modificar mensajes y la tienda (rge_flask) no",
+              puede_panel is True and puede_tienda is False)
+
+    ruta = "/api/contacto/mensajes/999999"
+    cliente = navegador_con_sesion(id_usuario=10, email="ana@example.com", rol="cliente",
+                                   nombre="Ana Lopez", nivel_acceso=0)
+    admin = navegador_con_sesion(id_usuario=1, email="admin@example.com", rol="administrador",
+                                 nombre="Felipe Campos", nivel_acceso=1)
+
+    comprobar("Sin sesion: 401", codigo_patch(NAVEGADOR, ruta, {"accion": "leido"}) == 401)
+    comprobar("Un cliente: 403", codigo_patch(cliente, ruta, {"accion": "leido"}) == 403)
+    respuesta = NAVEGADOR_ESTRICTO.patch(ruta, {"accion": "leido"}, content_type="application/json")
+    comprobar("Sin token CSRF: 403", respuesta.status_code == 403)
+
+    respuesta = admin.patch(ruta, {"accion": "borrar"}, content_type="application/json")
+    comprobar("Una accion que no existe: 400 que senala el campo accion",
+              respuesta.status_code == 400 and respuesta.json()["campo"] == "accion")
+    respuesta = admin.patch(ruta, {"accion": "leido"}, content_type="application/json")
+    comprobar("Marcar leido un mensaje que no existe: 404 (el UPDATE real no toca nada)",
+              respuesta.status_code == 404 and respuesta.json()["error"] == "NO_ENCONTRADO")
+    respuesta = admin.patch(ruta, {"accion": "respondido"}, content_type="application/json")
+    comprobar("Marcar respondido un mensaje que no existe: 404", respuesta.status_code == 404)
+    comprobar("GET en esa ruta no se permite: 405", admin.get(ruta).status_code == 405)
+
+    with mock.patch.object(contacto._repo, "marcar_leido", return_value=True) as leido, \
+         mock.patch.object(contacto._repo, "marcar_respondido", return_value=True) as respondido:
+        respuesta = admin.patch("/api/contacto/mensajes/7", {"accion": "leido"},
+                                content_type="application/json")
+        comprobar("Un admin de nivel 1 marca el mensaje 7 como leido: 200",
+                  respuesta.status_code == 200 and respuesta.json()["estado"] == "Leido"
+                  and leido.call_args.args == (7,))
+        respuesta = admin.patch("/api/contacto/mensajes/7", {"accion": "respondido"},
+                                content_type="application/json")
+        comprobar("Y como respondido, guardando quien respondio (id 1)",
+                  respuesta.status_code == 200 and respuesta.json()["estado"] == "Respondido"
+                  and respondido.call_args.args == (7, 1))
+
+    logging.disable(logging.NOTSET)
+
 def main():
     print()
     print("#" * 66)
@@ -707,6 +779,7 @@ def main():
         probar_compra()
         probar_errores_postgresql()
         probar_panel()
+        probar_marcar_mensajes()
         transaction.set_rollback(True)
 
     print()

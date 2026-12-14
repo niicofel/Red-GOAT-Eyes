@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{#- ============================================================
+    PANEL.HTML
+    Panel de administracion. Antes: pages/admin.html
+    La vista ya comprobo que es administrador. Las pestanas son de
+    Bootstrap (antes las manejaba admin.js) y los datos de cada una
+    los pide admin.js a la API. Reponer stock y cambiar el estado de
+    un pedido solo aparecen para el nivel 2 o mas.
+    ============================================================ #}
+
+{% block titulo %}Panel de administración | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container-xl">
+
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+                <h1 class="titulo-seccion mb-0">Panel de administración</h1>
+                <span class="text-secondary small">{{ admin.nombre }} · Nivel {{ admin.nivel_acceso }}</span>
+            </div>
+
+            {# Lo que admin.js necesita saber: si puede gestionar y a donde lleva cada pedido #}
+            <div id="panel"
+                 data-puede-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
+                 data-comprobante="{{ url('gracias', codigo='CODIGO') }}">
+
+                {# Los estados que siguen a cada estado, desde Pedido.TRANSICIONES #}
+                <script type="application/json" id="transiciones">{{ transiciones|tojson }}</script>
+
+
+                {# ---------------- Pestanas ---------------- #}
+                <ul class="nav nav-tabs rge-tabs mb-4" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-reportes"
+                                type="button" role="tab">Reportes</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-productos"
+                                type="button" role="tab">Productos</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-inventario"
+                                type="button" role="tab" id="pestana-inventario">Inventario</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-pedidos"
+                                type="button" role="tab">Pedidos</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-mensajes"
+                                type="button" role="tab">Mensajes</button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+
+                    {# ---------------- Reportes ---------------- #}
+                    <div class="tab-pane fade show active" id="tab-reportes" role="tabpanel">
+
+                        {# Tarjetas de indicadores: las arma admin.js #}
+                        <div id="resumen-admin" class="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-3 mb-4"></div>
+
+                        <article class="tarjeta-formulario mb-4">
+                            <h2 class="subtitulo-tarjeta">Reporte 1: Ventas por categoría</h2>
+                            <div class="row g-2 align-items-end mb-3">
+                                <div class="col-sm-4 col-md-3">
+                                    <label for="rpt1-desde" class="form-label">Desde</label>
+                                    <input type="date" class="form-control" id="rpt1-desde">
+                                </div>
+                                <div class="col-sm-4 col-md-3">
+                                    <label for="rpt1-hasta" class="form-label">Hasta</label>
+                                    <input type="date" class="form-control" id="rpt1-hasta">
+                                </div>
+                                <div class="col-sm-4 col-md-2">
+                                    <button type="button" class="btn-rge w-100" id="btn-rpt1">Generar</button>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle tabla-panel" id="tabla-rpt1">
+                                    <thead>
+                                        <tr>
+                                            <th>Categoría</th>
+                                            <th>Productos</th>
+                                            <th>Unidades</th>
+                                            <th>Total vendido</th>
+                                            <th>Ranking</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </article>
+
+                        <article class="tarjeta-formulario">
+                            <h2 class="subtitulo-tarjeta">Reporte 2: Top clientes</h2>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle tabla-panel" id="tabla-rpt2">
+                                    <thead>
+                                        <tr>
+                                            <th>Cliente</th>
+                                            <th>Ciudad</th>
+                                            <th>Pedidos</th>
+                                            <th>Total comprado</th>
+                                            <th>Ticket promedio</th>
+                                            <th>Última compra</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
+
+
+                    {# ---------------- Productos ---------------- #}
+                    <div class="tab-pane fade" id="tab-productos" role="tabpanel">
+                        <article class="tarjeta-formulario">
+                            <h2 class="subtitulo-tarjeta">Productos</h2>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle tabla-panel" id="tabla-productos">
+                                    <thead>
+                                        <tr>
+                                            <th>Código</th>
+                                            <th>Nombre</th>
+                                            <th>Categoría</th>
+                                            <th>Precio</th>
+                                            <th>Stock</th>
+                                            <th>Estado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
+
+
+                    {# ---------------- Inventario ---------------- #}
+                    <div class="tab-pane fade" id="tab-inventario" role="tabpanel">
+
+                        <article class="tarjeta-formulario mb-4">
+                            <h2 class="subtitulo-tarjeta">Reposición de stock</h2>
+                            {% if puede_gestionar %}
+                                <p class="text-secondary small">
+                                    Registra la entrada de mercadería. La operación queda auditada
+                                    con el administrador que la realizó.
+                                </p>
+                                <form id="form-reponer" class="row g-2 align-items-end" novalidate>
+                                    <div class="col-md-4">
+                                        <label for="reponer-codigo" class="form-label">Código del producto</label>
+                                        <input type="text" class="form-control" id="reponer-codigo"
+                                               placeholder="RGE-HOO-001" required>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="reponer-talla" class="form-label">Talla</label>
+                                        <select class="form-select" id="reponer-talla" required>
+                                            <option value="">Seleccione una talla</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label for="reponer-cantidad" class="form-label">Unidades</label>
+                                        <input type="number" class="form-control" id="reponer-cantidad"
+                                               min="1" max="1000" value="10" required>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <button type="submit" class="btn-rge w-100">Reponer stock</button>
+                                    </div>
+                                </form>
+                                <p id="reponer-aviso" class="small mt-3 mb-0"></p>
+                            {% else %}
+                                <p class="aviso-checkout mb-0">
+                                    <i class="fa-solid fa-circle-info"></i>
+                                    Reponer stock requiere un administrador de nivel 2 o superior.
+                                </p>
+                            {% endif %}
+                        </article>
+
+                        <article class="tarjeta-formulario">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <h2 class="subtitulo-tarjeta mb-0">Inventario por talla</h2>
+                                <select class="form-select form-select-sm w-auto" id="filtro-inventario"
+                                        aria-label="Filtrar el inventario">
+                                    <option value="todos">Todo el inventario</option>
+                                    <option value="criticos">Solo nivel crítico</option>
+                                    <option value="agotados">Solo agotados</option>
+                                </select>
+                            </div>
+                            <p id="inventario-contador" class="small text-secondary"></p>
+                            {# Amarillo cuando el stock esta critico, rojo cuando esta agotado #}
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle tabla-panel" id="tabla-inventario">
+                                    <thead>
+                                        <tr>
+                                            <th>Código</th>
+                                            <th>Producto</th>
+                                            <th>Categoría</th>
+                                            <th>Talla</th>
+                                            <th>Stock</th>
+                                            <th>Mínimo</th>
+                                            <th>Estado</th>
+                                            {% if puede_gestionar %}<th>Acción</th>{% endif %}
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
+
+
+                    {# ---------------- Pedidos ---------------- #}
+                    <div class="tab-pane fade" id="tab-pedidos" role="tabpanel">
+                        <article class="tarjeta-formulario">
+                            <h2 class="subtitulo-tarjeta">Pedidos</h2>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle tabla-panel" id="tabla-pedidos">
+                                    <thead>
+                                        <tr>
+                                            <th>Código</th>
+                                            <th>Cliente</th>
+                                            <th>Fecha</th>
+                                            <th>Total</th>
+                                            <th>Estado</th>
+                                            {% if puede_gestionar %}<th>Cambiar estado</th>{% endif %}
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
+
+
+                    {# ---------------- Mensajes ---------------- #}
+                    <div class="tab-pane fade" id="tab-mensajes" role="tabpanel">
+                        <article class="tarjeta-formulario">
+                            <h2 class="subtitulo-tarjeta">Mensajes de contacto</h2>
+                            <p class="small text-secondary">Pulsa un mensaje para leerlo completo.</p>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle tabla-panel" id="tabla-mensajes">
+                                    <thead>
+                                        <tr>
+                                            <th>Fecha</th>
+                                            <th>Nombre</th>
+                                            <th>Correo</th>
+                                            <th>Ciudad</th>
+                                            <th>Asunto</th>
+                                            <th>Estado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </section>
+
+
+    {# ---------------- Mensaje completo (modal de Bootstrap) ---------------- #}
+    {# admin.js lo llena; los dos botones de abajo son nuevos en la 6F #}
+    <div class="modal fade" id="modal-mensaje" tabindex="-1" aria-labelledby="mensaje-asunto" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold" id="mensaje-asunto"></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <dl class="row datos-pedido mb-2">
+                        <dt class="col-sm-3">De</dt>
+                        <dd class="col-sm-9" id="mensaje-nombre"></dd>
+                        <dt class="col-sm-3">Correo</dt>
+                        <dd class="col-sm-9" id="mensaje-email"></dd>
+                        <dt class="col-sm-3">Ciudad</dt>
+                        <dd class="col-sm-9" id="mensaje-ciudad"></dd>
+                        <dt class="col-sm-3">Fecha</dt>
+                        <dd class="col-sm-9" id="mensaje-fecha"></dd>
+                        <dt class="col-sm-3">Estado</dt>
+                        <dd class="col-sm-9" id="mensaje-estado"></dd>
+                    </dl>
+                    <h3 class="ficha-subtitulo">Mensaje</h3>
+                    <p class="mensaje-cuerpo" id="mensaje-texto"></p>
+                </div>
+                <div class="modal-footer">
+                    <a class="btn btn-outline-dark" id="mensaje-responder" href="#">
+                        <i class="fa-regular fa-envelope"></i> Responder por correo
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary" id="btn-marcar-leido">
+                        Marcar como leído
+                    </button>
+                    <button type="button" class="btn-rge" id="btn-marcar-respondido">
+                        Marcar como respondido
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/admin.js') }}"></script>
+{% endblock %}

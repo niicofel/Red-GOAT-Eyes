@@ -1,72 +1,40 @@
 // ============================================================
 // ADMIN.JS
-// Solo en admin.html. Llena las cinco pestanas del panel.
-// Todas las peticiones son de administrador; si entra un cliente
-// se bloquean las tablas.
+// Solo en panel.html. El servidor ya comprobo que es administrador
+// y las pestanas las maneja Bootstrap. Aqui se llenan las tablas con
+// la API, se repone stock, se cambia el estado de los pedidos y se
+// marcan los mensajes como leidos o respondidos.
 // ============================================================
 document.addEventListener("DOMContentLoaded", async function () {
 
+    const panel = document.getElementById("panel");
 
-// ---------------- Cambio de pestanas ----------------
-    const botones = document.querySelectorAll(".tab-btn");
-    const paneles = document.querySelectorAll(".admin-panel");
-
-    if (botones.length === 0) {
+    if (!panel) {
         return;
     }
 
-    botones.forEach(function (boton) {
-        boton.addEventListener("click", function () {
-            botones.forEach(function (otro) {
-                otro.classList.remove("activa");
-            });
-            boton.classList.add("activa");
-
-            paneles.forEach(function (panel) {
-                panel.classList.add("oculto");
-            });
-
-            const destino = document.getElementById("tab-" + boton.dataset.tab);
-
-            if (destino) {
-                destino.classList.remove("oculto");
-            }
-        });
-    });
+    // Lo que dejo el servidor en el HTML
+    const puedeGestionar = panel.dataset.puedeGestionar === "si";
+    const transiciones = JSON.parse(document.getElementById("transiciones").textContent);
+    const modalMensaje = bootstrap.Modal.getOrCreateInstance(document.getElementById("modal-mensaje"));
+    let mensajeAbierto = null;
 
 
-// ---------------- Comprobar que sea administrador ----------------
-// Si no lo es, bloquea las tablas y avisa
-    const sesion = await rgeCargarSesion();
+// ---------------- Botones y formularios ----------------
+    document.getElementById("btn-rpt1").addEventListener("click", cargarVentas);
+    document.getElementById("filtro-inventario").addEventListener("change", cargarInventario);
 
-    if (!sesion) {
-        bloquearPanel("Debes iniciar sesion como administrador para ver este panel.");
-        setTimeout(function () {
-            window.location.href = "login.html";
-        }, 1800);
-        return;
-    }
-
-    if (sesion.rol !== "administrador") {
-        bloquearPanel("Tu cuenta no tiene permisos de administrador.");
-        rgeNotificar("Acceso restringido a administradores", "aviso");
-        return;
-    }
-
-    const btnReporte = document.getElementById("btn-rpt1");
-    if (btnReporte) {
-        btnReporte.addEventListener("click", cargarVentas);
-    }
-
-    const formReponer = document.getElementById("form-reponer");
+    const formReponer = document.getElementById("form-reponer");   // no existe con nivel 1
     if (formReponer) {
         formReponer.addEventListener("submit", reponerStock);
     }
 
-    const filtroInventario = document.getElementById("filtro-inventario");
-    if (filtroInventario) {
-        filtroInventario.addEventListener("change", cargarInventario);
-    }
+    document.getElementById("btn-marcar-leido").addEventListener("click", function () {
+        marcarMensaje("leido");
+    });
+    document.getElementById("btn-marcar-respondido").addEventListener("click", function () {
+        marcarMensaje("respondido");
+    });
 
 
 // ---------------- Cargar todo en paralelo ----------------
@@ -83,14 +51,8 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 // ---------------- Tarjetas de indicadores ----------------
-// Productos, clientes, pedidos, mensajes y alertas de stock
     async function cargarResumen() {
         const caja = document.getElementById("resumen-admin");
-
-        if (!caja) {
-            return;
-        }
-
         let datos;
 
         try {
@@ -101,53 +63,42 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
 
         const tarjetas = [
-            ["Productos activos", datos.productos],
-            ["Clientes", datos.clientes],
-            ["Pedidos", datos.pedidos],
-            ["Mensajes sin leer", datos.mensajes_pendientes],
-            ["Alertas de stock", datos.alertas_stock]
+            ["Productos activos", datos.productos, false],
+            ["Clientes", datos.clientes, false],
+            ["Pedidos", datos.pedidos, false],
+            ["Mensajes sin leer", datos.mensajes_pendientes, datos.mensajes_pendientes > 0],
+            ["Alertas de stock", datos.alertas_stock, datos.alertas_stock > 0]
         ];
 
         caja.textContent = "";
 
-        tarjetas.forEach(function (par) {
-            const tarjeta = document.createElement("div");
-            tarjeta.className = "kpi-card";
-
-            const valor = document.createElement("span");
-            valor.className = "kpi-valor";
-            valor.textContent = par[1];
-
-            const etiqueta = document.createElement("span");
-            etiqueta.className = "kpi-etiqueta";
-            etiqueta.textContent = par[0];
-
-            if (par[0] === "Alertas de stock" && par[1] > 0) {
-                tarjeta.classList.add("kpi-alerta");
-            }
-
-            tarjeta.appendChild(valor);
-            tarjeta.appendChild(etiqueta);
-            caja.appendChild(tarjeta);
+        // Cada tarjeta: [etiqueta, valor, si va en rojo]
+        tarjetas.forEach(function (tarjeta) {
+            const columna = crear("div", "col");
+            const cuadro = crear("div", "kpi-card" + (tarjeta[2] ? " kpi-alerta" : ""));
+            cuadro.appendChild(crear("span", "kpi-valor", tarjeta[1]));
+            cuadro.appendChild(crear("span", "kpi-etiqueta", tarjeta[0]));
+            columna.appendChild(cuadro);
+            caja.appendChild(columna);
         });
     }
 
 
-// ---------------- Reporte de ventas por categoria ----------------
+// ---------------- Reporte 1: ventas por categoria ----------------
 // Se puede filtrar por fechas
     async function cargarVentas() {
+        const parametros = new URLSearchParams();
         const desde = valorCampo("rpt1-desde");
         const hasta = valorCampo("rpt1-hasta");
 
-        const parametros = [];
         if (desde) {
-            parametros.push("desde=" + desde);
+            parametros.set("desde", desde);
         }
         if (hasta) {
-            parametros.push("hasta=" + hasta);
+            parametros.set("hasta", hasta);
         }
 
-        const consulta = parametros.length ? "?" + parametros.join("&") : "";
+        const consulta = parametros.toString() ? "?" + parametros.toString() : "";
 
         await llenar("tabla-rpt1", "/reportes/ventas" + consulta, "filas", function (fila) {
             return [
@@ -161,7 +112,7 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
 
-// ---------------- Reporte de ranking de clientes ----------------
+// ---------------- Reporte 2: ranking de clientes ----------------
     async function cargarClientes() {
         await llenar("tabla-rpt2", "/reportes/clientes", "filas", function (fila) {
             return [
@@ -185,21 +136,16 @@ document.addEventListener("DOMContentLoaded", async function () {
                 fila.categoria,
                 rgeFormatearPrecio(fila.precio_final),
                 fila.stock,
-                fila.disponible ? "Disponible" : "Agotado"
+                insignia(fila.disponible ? "Disponible" : "Agotado")
             ];
         });
     }
 
 
 // ---------------- Inventario por talla ----------------
-// Las 72 combinaciones. Resalta en amarillo las criticas y en rojo las agotadas
+// Las 72 combinaciones. Amarillo las criticas y rojo las agotadas
     async function cargarInventario() {
         const tabla = document.getElementById("tabla-inventario");
-
-        if (!tabla) {
-            return;
-        }
-
         const cuerpo = tabla.querySelector("tbody");
         const columnas = tabla.querySelectorAll("thead th").length;
         const filtro = valorCampo("filtro-inventario");
@@ -223,14 +169,11 @@ document.addEventListener("DOMContentLoaded", async function () {
             filas = filas.filter(function (f) { return f.agotado; });
         }
 
-            llenarSelectTallas(datos.inventario);
+        llenarSelectTallas(datos.inventario);
 
-        const contador = document.getElementById("inventario-contador");
-        if (contador) {
-            contador.textContent = datos.total + " combinaciones  ·  " +
-                                   datos.criticos + " en nivel critico  ·  " +
-                                   datos.agotados + " agotadas";
-        }
+        document.getElementById("inventario-contador").textContent =
+            datos.total + " combinaciones  ·  " + datos.criticos + " en nivel crítico  ·  " +
+            datos.agotados + " agotadas";
 
         if (filas.length === 0) {
             mensajeEnTabla(cuerpo, columnas, "No hay registros con ese filtro.");
@@ -243,37 +186,31 @@ document.addEventListener("DOMContentLoaded", async function () {
             const fila = document.createElement("tr");
 
             if (registro.agotado) {
-                fila.className = "fila-agotada";
+                fila.className = "table-danger";
             } else if (registro.critico) {
-                fila.className = "fila-critica";
+                fila.className = "table-warning";
             }
 
-            const valores = [
+            [
                 registro.codigo,
                 registro.nombre,
                 registro.categoria,
                 registro.talla,
                 registro.stock,
                 registro.stock_minimo,
-                registro.agotado ? "Agotado" : (registro.critico ? "Critico" : "Normal")
-            ];
-
-            valores.forEach(function (valor) {
-                const celda = document.createElement("td");
-                celda.textContent = valor;
-                fila.appendChild(celda);
+                registro.agotado ? "Agotado" : (registro.critico ? "Crítico" : "Normal")
+            ].forEach(function (valor) {
+                fila.appendChild(crearCelda(valor));
             });
 
-            const acciones = document.createElement("td");
-            const boton = document.createElement("button");
-            boton.type = "button";
-            boton.className = "btn-mini";
-            boton.textContent = "Reponer";
-            boton.addEventListener("click", function () {
-                prepararReposicion(registro);
-            });
-            acciones.appendChild(boton);
-            fila.appendChild(acciones);
+            if (puedeGestionar) {
+                const boton = crear("button", "btn btn-sm btn-outline-dark", "Reponer");
+                boton.type = "button";
+                boton.addEventListener("click", function () {
+                    prepararReposicion(registro);
+                });
+                fila.appendChild(crearCelda(boton));
+            }
 
             cuerpo.appendChild(fila);
         });
@@ -312,16 +249,11 @@ document.addEventListener("DOMContentLoaded", async function () {
         escribirCampo("reponer-cantidad", "10");
 
         const aviso = document.getElementById("reponer-aviso");
-        if (aviso) {
-            aviso.textContent = registro.nombre + " talla " + registro.talla +
-                                " tiene " + registro.stock + " unidades";
-            aviso.className = "reponer-aviso";
-        }
+        aviso.textContent = registro.nombre + " talla " + registro.talla +
+                            " tiene " + registro.stock + " unidades";
+        aviso.className = "small mt-3 mb-0 text-secondary";
 
-        const form = document.getElementById("form-reponer");
-        if (form) {
-            form.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+        formReponer.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
 
@@ -331,7 +263,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         evento.preventDefault();
 
         const aviso = document.getElementById("reponer-aviso");
-        const boton = evento.target.querySelector('button[type="submit"]');
+        const boton = formReponer.querySelector('button[type="submit"]');
 
         boton.disabled = true;
         boton.textContent = "Reponiendo...";
@@ -346,18 +278,15 @@ document.addEventListener("DOMContentLoaded", async function () {
             });
 
             const p = respuesta.producto;
-
-            aviso.textContent = p.nombre + " talla " + p.talla +
-                                " quedo en " + p.stock + " unidades";
-            aviso.className = "reponer-aviso exito";
-
+            aviso.textContent = p.nombre + " talla " + p.talla + " quedó en " + p.stock + " unidades";
+            aviso.className = "small mt-3 mb-0 text-success fw-bold";
             rgeNotificar("Stock repuesto correctamente", "exito");
 
             await Promise.all([cargarInventario(), cargarProductos(), cargarResumen()]);
 
         } catch (error) {
             aviso.textContent = error.mensaje;
-            aviso.className = "reponer-aviso error";
+            aviso.className = "small mt-3 mb-0 text-danger fw-bold";
             rgeNotificar(error.mensaje, "aviso");
 
         } finally {
@@ -367,29 +296,107 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
 
-// ---------------- Tabla de todos los pedidos ----------------
+// ---------------- Tabla de pedidos ----------------
+// El codigo abre el comprobante. Con nivel 2 o mas, cada pedido trae
+// un menu con los estados a los que puede pasar (segun Pedido.TRANSICIONES)
     async function cargarPedidos() {
-        await llenar("tabla-pedidos", "/pedidos/todos", "pedidos", function (fila) {
-            return [
-                fila.codigo_pedido,
-                fila.cliente,
-                formatearFecha(fila.fecha_pedido),
-                rgeFormatearPrecio(fila.total),
-                fila.estado
-            ];
+        const tabla = document.getElementById("tabla-pedidos");
+        const cuerpo = tabla.querySelector("tbody");
+        const columnas = tabla.querySelectorAll("thead th").length;
+
+        mensajeEnTabla(cuerpo, columnas, "Cargando...");
+
+        let datos;
+
+        try {
+            datos = await rgeApi("/pedidos/todos");
+        } catch (error) {
+            mensajeEnTabla(cuerpo, columnas, error.mensaje);
+            return;
+        }
+
+        if (datos.pedidos.length === 0) {
+            mensajeEnTabla(cuerpo, columnas, "Todavía no hay pedidos.");
+            return;
+        }
+
+        cuerpo.textContent = "";
+
+        datos.pedidos.forEach(function (pedido) {
+            const fila = document.createElement("tr");
+
+            const enlace = crear("a", "fw-bold", pedido.codigo_pedido);
+            enlace.href = panel.dataset.comprobante.replace(
+                "CODIGO", encodeURIComponent(pedido.codigo_pedido));
+
+            fila.appendChild(crearCelda(enlace));
+            fila.appendChild(crearCelda(pedido.cliente));
+            fila.appendChild(crearCelda(formatearFecha(pedido.fecha_pedido)));
+            fila.appendChild(crearCelda(rgeFormatearPrecio(pedido.total)));
+            fila.appendChild(crearCelda(insignia(pedido.estado)));
+
+            if (puedeGestionar) {
+                fila.appendChild(crearCelda(controlEstado(pedido)));
+            }
+
+            cuerpo.appendChild(fila);
         });
+    }
+
+    function controlEstado(pedido) {
+        const siguientes = transiciones[pedido.estado] || [];
+
+        if (siguientes.length === 0) {
+            return crear("span", "text-secondary small", "Estado final");
+        }
+
+        const grupo = crear("div", "input-group input-group-sm flex-nowrap");
+        const select = crear("select", "form-select");
+        select.setAttribute("aria-label", "Nuevo estado de " + pedido.codigo_pedido);
+
+        siguientes.forEach(function (estado) {
+            const opcion = crear("option", "", estado);
+            opcion.value = estado;
+            select.appendChild(opcion);
+        });
+
+        const boton = crear("button", "btn btn-dark", "Cambiar");
+        boton.type = "button";
+        boton.addEventListener("click", function () {
+            cambiarEstado(pedido.codigo_pedido, select.value, boton);
+        });
+
+        grupo.appendChild(select);
+        grupo.appendChild(boton);
+        return grupo;
+    }
+
+
+// ---------------- Cambiar el estado de un pedido ----------------
+// La base vuelve a validar la transicion (sp_cambiar_estado_pedido):
+// si no esta permitida, responde 409 con su propio mensaje
+    async function cambiarEstado(codigo, nuevoEstado, boton) {
+        boton.disabled = true;
+
+        try {
+            await rgeApi("/pedidos/" + encodeURIComponent(codigo) + "/estado", {
+                method: "PATCH",
+                cuerpo: { estado: nuevoEstado }
+            });
+            rgeNotificar(codigo + " pasó a " + nuevoEstado, "exito");
+            await Promise.all([cargarPedidos(), cargarResumen(), cargarInventario()]);
+
+        } catch (error) {
+            rgeNotificar(error.mensaje, "aviso");
+            boton.disabled = false;
+        }
     }
 
 
 // ---------------- Tabla de mensajes de contacto ----------------
-// Cada fila se puede pulsar para leer el mensaje completo
+// Los pendientes van en negrita. Al pulsar una fila se abre el mensaje
     async function cargarMensajes() {
         const tabla = document.getElementById("tabla-mensajes");
-
-        if (!tabla) {
-            return;
-        }
-
         const cuerpo = tabla.querySelector("tbody");
         const columnas = tabla.querySelectorAll("thead th").length;
 
@@ -413,7 +420,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         datos.mensajes.forEach(function (mensaje) {
             const fila = document.createElement("tr");
-            fila.className = "fila-clicable";
+            fila.className = "fila-clicable" + (mensaje.estado === "Pendiente" ? " fw-bold" : "");
             fila.title = "Ver el mensaje completo";
 
             [
@@ -422,11 +429,9 @@ document.addEventListener("DOMContentLoaded", async function () {
                 mensaje.email,
                 mensaje.ciudad,
                 mensaje.asunto,
-                mensaje.estado
+                insignia(mensaje.estado)
             ].forEach(function (valor) {
-                const celda = document.createElement("td");
-                celda.textContent = valor;
-                fila.appendChild(celda);
+                fila.appendChild(crearCelda(valor));
             });
 
             fila.addEventListener("click", function () {
@@ -439,83 +444,52 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 // ---------------- Ventana con el mensaje completo ----------------
-// Incluye un boton para responder por correo con el asunto ya escrito
+// Todo con textContent: el mensaje lo escribio cualquier visitante
     function abrirMensaje(mensaje) {
-        let modal = document.getElementById("modal-mensaje");
+        mensajeAbierto = mensaje;
 
-        if (!modal) {
-            modal = document.createElement("div");
-            modal.id = "modal-mensaje";
-            modal.className = "modal-overlay";
-            document.body.appendChild(modal);
+        document.getElementById("mensaje-asunto").textContent = mensaje.asunto;
+        document.getElementById("mensaje-nombre").textContent = mensaje.nombre;
+        document.getElementById("mensaje-email").textContent = mensaje.email;
+        document.getElementById("mensaje-ciudad").textContent = mensaje.ciudad;
+        document.getElementById("mensaje-fecha").textContent = formatearFecha(mensaje.fecha_envio);
 
-            modal.addEventListener("click", function (evento) {
-                if (evento.target === modal) {
-                    modal.classList.remove("activo");
-                }
-            });
+        const estado = document.getElementById("mensaje-estado");
+        estado.textContent = "";
+        estado.appendChild(insignia(mensaje.estado));
+
+        document.getElementById("mensaje-texto").textContent = mensaje.descripcion;
+
+        document.getElementById("mensaje-responder").href = "mailto:" + encodeURIComponent(mensaje.email) +
+            "?subject=" + encodeURIComponent("Re: " + mensaje.asunto + " - Red Goat Eyes");
+
+        // Un respondido ya esta leido: segun el estado se apagan los botones
+        document.getElementById("btn-marcar-leido").disabled = mensaje.estado !== "Pendiente";
+        document.getElementById("btn-marcar-respondido").disabled = mensaje.estado === "Respondido";
+
+        modalMensaje.show();
+    }
+
+
+// ---------------- Marcar el mensaje abierto ----------------
+    async function marcarMensaje(accion) {
+        if (!mensajeAbierto) {
+            return;
         }
 
-        modal.textContent = "";
+        try {
+            await rgeApi("/contacto/mensajes/" + mensajeAbierto.id_mensaje, {
+                method: "PATCH",
+                cuerpo: { accion: accion }
+            });
+            rgeNotificar(accion === "leido" ? "Mensaje marcado como leído"
+                                            : "Mensaje marcado como respondido", "exito");
+            modalMensaje.hide();
+            await Promise.all([cargarMensajes(), cargarResumen()]);
 
-        const tarjeta = document.createElement("div");
-        tarjeta.className = "modal-card modal-mensaje-card";
-
-        const cerrar = document.createElement("button");
-        cerrar.type = "button";
-        cerrar.className = "btn-cerrar-modal";
-        cerrar.textContent = "×";
-        cerrar.setAttribute("aria-label", "Cerrar");
-        cerrar.addEventListener("click", function () {
-            modal.classList.remove("activo");
-        });
-        tarjeta.appendChild(cerrar);
-
-        const titulo = document.createElement("h2");
-        titulo.className = "modal-titulo";
-        titulo.textContent = mensaje.asunto;
-        tarjeta.appendChild(titulo);
-
-        const datos = [
-            ["De", mensaje.nombre],
-            ["Correo", mensaje.email],
-            ["Ciudad", mensaje.ciudad],
-            ["Fecha", formatearFecha(mensaje.fecha_envio)],
-            ["Estado", mensaje.estado]
-        ];
-
-        const lista = document.createElement("dl");
-        lista.className = "mensaje-datos";
-
-        datos.forEach(function (par) {
-            const clave = document.createElement("dt");
-            clave.textContent = par[0];
-            const valor = document.createElement("dd");
-            valor.textContent = par[1];
-            lista.appendChild(clave);
-            lista.appendChild(valor);
-        });
-
-        tarjeta.appendChild(lista);
-
-        const encabezado = document.createElement("h4");
-        encabezado.textContent = "MENSAJE";
-        tarjeta.appendChild(encabezado);
-
-        const cuerpoTexto = document.createElement("p");
-        cuerpoTexto.className = "mensaje-cuerpo";
-        cuerpoTexto.textContent = mensaje.descripcion;
-        tarjeta.appendChild(cuerpoTexto);
-
-        const responder = document.createElement("a");
-        responder.className = "btn-agregar-modal";
-        responder.href = "mailto:" + mensaje.email +
-                         "?subject=" + encodeURIComponent("Re: " + mensaje.asunto + " - Red Goat Eyes");
-        responder.textContent = "RESPONDER POR CORREO";
-        tarjeta.appendChild(responder);
-
-        modal.appendChild(tarjeta);
-        modal.classList.add("activo");
+        } catch (error) {
+            rgeNotificar(error.mensaje, "aviso");
+        }
     }
 
 
@@ -523,11 +497,6 @@ document.addEventListener("DOMContentLoaded", async function () {
 // Recibe la tabla, la ruta de la API y como convertir cada registro en fila
     async function llenar(idTabla, ruta, campo, transformar) {
         const tabla = document.getElementById(idTabla);
-
-        if (!tabla) {
-            return;
-        }
-
         const cuerpo = tabla.querySelector("tbody");
         const columnas = tabla.querySelectorAll("thead th").length;
 
@@ -555,9 +524,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             const fila = document.createElement("tr");
 
             transformar(registro).forEach(function (valor) {
-                const celda = document.createElement("td");
-                celda.textContent = valor === null || valor === undefined ? "-" : valor;
-                fila.appendChild(celda);
+                fila.appendChild(crearCelda(valor));
             });
 
             cuerpo.appendChild(fila);
@@ -565,41 +532,58 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
 
-// ---------------- Mensaje dentro de una tabla vacia ----------------
-    function mensajeEnTabla(cuerpo, columnas, texto) {
-        if (!cuerpo) {
-            return;
+// ---------------- Ayudantes ----------------
+    function crear(etiqueta, clases, texto) {
+        const elemento = document.createElement(etiqueta);
+        if (clases) {
+            elemento.className = clases;
         }
+        if (texto !== undefined && texto !== null) {
+            elemento.textContent = texto;
+        }
+        return elemento;
+    }
 
+    // Una celda acepta texto o un elemento ya armado (enlace, boton, insignia)
+    function crearCelda(valor) {
+        const celda = document.createElement("td");
+
+        if (valor instanceof Node) {
+            celda.appendChild(valor);
+        } else {
+            celda.textContent = valor === null || valor === undefined ? "-" : valor;
+        }
+        return celda;
+    }
+
+    // Etiqueta de color para cada estado (pedido, mensaje o producto)
+    function insignia(estado) {
+        const colores = {
+            "Pendiente": "text-bg-warning",
+            "Pagado": "text-bg-info",
+            "En preparacion": "text-bg-primary",
+            "Enviado": "text-bg-dark",
+            "Entregado": "text-bg-success",
+            "Cancelado": "text-bg-secondary",
+            "Leido": "text-bg-secondary",
+            "Respondido": "text-bg-success",
+            "Disponible": "text-bg-success",
+            "Agotado": "text-bg-danger"
+        };
+        return crear("span", "badge " + (colores[estado] || "text-bg-light"), estado);
+    }
+
+    function mensajeEnTabla(cuerpo, columnas, texto) {
         cuerpo.textContent = "";
 
         const fila = document.createElement("tr");
-        const celda = document.createElement("td");
-
-        celda.className = "tabla-vacia";
+        const celda = crear("td", "text-center text-secondary py-4", texto);
         celda.colSpan = columnas;
-        celda.textContent = texto;
 
         fila.appendChild(celda);
         cuerpo.appendChild(fila);
     }
 
-
-// ---------------- Bloquear el panel a quien no es admin ----------------
-    function bloquearPanel(mensaje) {
-        ["tabla-rpt1", "tabla-rpt2", "tabla-productos",
-         "tabla-inventario", "tabla-pedidos", "tabla-mensajes"].forEach(function (id) {
-            const tabla = document.getElementById(id);
-
-            if (tabla) {
-                mensajeEnTabla(tabla.querySelector("tbody"),
-                               tabla.querySelectorAll("thead th").length, mensaje);
-            }
-        });
-    }
-
-
-// ---------------- Ayudantes de formulario y fechas ----------------
     function valorCampo(id) {
         const elemento = document.getElementById(id);
         return elemento ? elemento.value.trim() : "";

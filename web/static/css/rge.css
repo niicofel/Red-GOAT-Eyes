@@ -804,6 +804,76 @@ a.btn-rge.disabled {
     font-weight: normal;
 }
 
+/* ============================================================
+   PANEL DE ADMINISTRACION (fase 6F)
+   ============================================================ */
+
+/* ---------------- Pestanas con el rojo de la marca ---------------- */
+.rge-tabs .nav-link {
+    color: var(--negro-suave);
+    font-weight: 600;
+}
+
+.rge-tabs .nav-link.active {
+    color: var(--rojo);
+    border-top: 3px solid var(--rojo);
+}
+
+
+/* ---------------- Tarjetas de indicadores ---------------- */
+.kpi-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: #ffffff;
+    padding: 18px;
+    border-left: 4px solid var(--negro-suave);
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+}
+
+.kpi-card.kpi-alerta {
+    border-left-color: var(--rojo);
+}
+
+.kpi-valor {
+    font-size: 28px;
+    font-weight: bold;
+}
+
+.kpi-card.kpi-alerta .kpi-valor {
+    color: var(--rojo);
+}
+
+.kpi-etiqueta {
+    font-size: 13px;
+    color: #777777;
+}
+
+
+/* ---------------- Tablas del panel ---------------- */
+.tabla-panel {
+    font-size: 14px;
+}
+
+.tabla-panel thead th {
+    font-size: 12px;
+    color: #777777;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+.fila-clicable {
+    cursor: pointer;
+}
+
+.mensaje-cuerpo {
+    white-space: pre-wrap;
+    background: var(--gris-fondo);
+    padding: 14px;
+    border-left: 3px solid var(--rojo);
+}
+
 
 
 /* ---------------- Celular ---------------- */

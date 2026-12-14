@@ -7,6 +7,7 @@
 #
 # Uso:  docker compose exec web python pruebas/prueba_paginas.py
 # ============================================================
+import json
 import logging
 import os
 import re
@@ -25,6 +26,7 @@ from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import transaction
 from django.test import Client
+from nucleo.models import Pedido
 from nucleo.services import AuthService, PedidoService, ProductoService
 from tienda import views
 
@@ -40,7 +42,6 @@ PAGINAS = {
     "/registro/": "registro",
     "/carrito/": "carrito",
     "/contacto/": "contacto",
-    "/panel/": "panel",
 }
 
 
@@ -379,6 +380,55 @@ def probar_contacto():
               "rgeCargarSesion" not in codigo and "/ciudades" not in codigo
               and "/contacto/asuntos" not in codigo)
 
+# ---------------- 6F: panel de administracion ----------------
+def probar_panel():
+    titulo("PANEL: solo administradores, con Bootstrap y botones segun el nivel")
+    invitado = Client(HTTP_HOST="localhost")
+    cliente = navegador_con_sesion(id_usuario=10, email="ana@example.com", rol="cliente",
+                                   nombre="Ana Lopez", nivel_acceso=0)
+    admin_total = navegador_con_sesion(id_usuario=1, email="admin@example.com",
+                                       rol="administrador", nombre="Felipe Campos",
+                                       nivel_acceso=3)
+    admin_consulta = navegador_con_sesion(id_usuario=2, email="consulta@example.com",
+                                          rol="administrador", nombre="Solo Consulta",
+                                          nivel_acceso=1)
+
+    respuesta = invitado.get("/panel/")
+    comprobar("Sin sesion, /panel/ manda al login",
+              respuesta.status_code == 302 and respuesta["Location"] == "/login/")
+    respuesta = cliente.get("/panel/")
+    comprobar("Un cliente que abre /panel/ vuelve a la portada",
+              respuesta.status_code == 302 and respuesta["Location"] == "/")
+
+    panel = html(admin_total, "/panel/")
+    comprobar("El administrador ve las 5 pestanas de Bootstrap y carga admin.js",
+              panel.count('data-bs-toggle="tab"') == 5 and "/static/js/admin.js" in panel)
+    comprobar("Nivel 3: puede reponer stock y cambiar estados",
+              'id="form-reponer"' in panel and "Cambiar estado</th>" in panel
+              and 'data-puede-gestionar="si"' in panel)
+    bloque = re.search(r'<script type="application/json" id="transiciones">(.*?)</script>',
+                       panel, re.DOTALL)
+    comprobar("Las transiciones de estado llegan desde Pedido.TRANSICIONES",
+              bloque and json.loads(bloque.group(1))
+              == {estado: list(destinos) for estado, destinos in Pedido.TRANSICIONES.items()})
+    comprobar("Cada pedido enlaza a su comprobante",
+              'data-comprobante="/gracias/CODIGO/"' in panel)
+    comprobar("El mensaje se abre en un modal con los botones de leido y respondido",
+              'id="modal-mensaje"' in panel and 'id="btn-marcar-leido"' in panel
+              and 'id="btn-marcar-respondido"' in panel)
+
+    consulta = html(admin_consulta, "/panel/")
+    comprobar("Nivel 1: no ve el formulario de reponer ni la columna de cambiar estado",
+              'id="form-reponer"' not in consulta and "Cambiar estado</th>" not in consulta
+              and 'data-puede-gestionar="no"' in consulta and "nivel 2 o superior" in consulta)
+
+    with open(finders.find("js/admin.js"), encoding="utf-8") as archivo:
+        codigo = archivo.read()
+    comprobar("admin.js ya no revisa la sesion ni maneja pestanas a mano",
+              "rgeCargarSesion" not in codigo and "tab-btn" not in codigo and '.html"' not in codigo)
+    comprobar("Ya no queda ninguna pagina provisional (Muy pronto)",
+              not hasattr(views, "proximamente"))
+
 def main():
     print()
     print("#" * 66)
@@ -392,6 +442,8 @@ def main():
     probar_cuentas()
     probar_compra()
     probar_contacto()
+    probar_panel()
+
     print()
     print("=" * 66)
     print(f"  RESULTADO: {TOTAL - FALLOS} de {TOTAL} comprobaciones superadas")
