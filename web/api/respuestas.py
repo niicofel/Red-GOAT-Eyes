@@ -5,8 +5,10 @@
 # JavaScript y leer numeros que vienen en la URL.
 # ============================================================
 import json
+from datetime import date
 
 from django.http import JsonResponse
+from nucleo.utils.excepciones import ErrorValidacion
 
 
 # ---------------- Respuesta de error ----------------
@@ -34,3 +36,17 @@ def parametro_entero(request, nombre, defecto):
         return int(request.GET.get(nombre, defecto))
     except (TypeError, ValueError):
         return defecto
+
+
+
+# ---------------- Leer una fecha de la URL ----------------
+# /api/reportes/ventas?desde=2026-01-01. Vacia -> None (sin filtro).
+# Una fecha mal escrita responde 400 en vez de llegar rota a PostgreSQL.
+def parametro_fecha(request, nombre):
+    valor = request.GET.get(nombre)
+    if not valor:
+        return None
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        raise ErrorValidacion(nombre, "La fecha debe tener el formato AAAA-MM-DD")

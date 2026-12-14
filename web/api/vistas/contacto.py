@@ -1,8 +1,7 @@
 # ============================================================
-# VISTAS DE CONTACTO (parte publica)
-# Asuntos del formulario y envio de mensajes.
-# Antes: routes/contacto_bp.py. La lista de mensajes es del
-# panel de administracion y llega en la 5E.
+# VISTAS DE CONTACTO
+# Asuntos del formulario y envio de mensajes (publico), mas la
+# lista de mensajes (panel). Antes: routes/contacto_bp.py
 # ============================================================
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
@@ -15,8 +14,8 @@ from nucleo.utils.validadores import (
     validar_opcion,
 )
 
-from api.respuestas import leer_json
-from api.sesion import usuario_actual
+from api.respuestas import leer_json, parametro_entero
+from api.sesion import requiere_admin, usuario_actual
 
 _repo = MensajeRepository()
 _correo = CorreoService()
@@ -26,6 +25,16 @@ _correo = CorreoService()
 @require_GET
 def asuntos(request):
     return JsonResponse({"asuntos": _repo.obtener_asuntos()})
+
+
+# ---------------- Listar mensajes (solo admin) ----------------
+# rge_flask no puede leer los mensajes: listar() usa la conexion del panel
+@require_GET
+@requiere_admin()
+def mensajes(request):
+    limite = parametro_entero(request, "limite", 100)
+    datos = _repo.listar(limite)
+    return JsonResponse({"total": len(datos), "mensajes": datos})
 
 
 # ---------------- Recibir un mensaje ----------------

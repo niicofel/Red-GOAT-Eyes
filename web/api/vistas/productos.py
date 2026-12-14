@@ -1,14 +1,14 @@
 # ============================================================
-# VISTAS DE PRODUCTOS (parte publica)
-# Catalogo, busqueda, destacados, disponibilidad y detalle.
-# Antes: routes/productos_bp.py. Inventario y reposicion son del
-# panel de administracion y llegan en la 5E.
+# VISTAS DE PRODUCTOS
+# Catalogo, busqueda, destacados, disponibilidad y detalle (publico),
+# mas inventario y reposicion (panel). Antes: routes/productos_bp.py
 # ============================================================
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from nucleo.services import ProductoService
 
-from api.respuestas import parametro_entero
+from api.respuestas import leer_json, parametro_entero
+from api.sesion import requiere_admin, usuario_actual
 
 _servicio = ProductoService()
 
@@ -31,6 +31,33 @@ def listar(request):
 def destacados(request):
     datos = _servicio.destacados()
     return JsonResponse({"total": len(datos), "productos": datos})
+
+
+# ---------------- Inventario completo (solo admin) ----------------
+@require_GET
+@requiere_admin()
+def inventario(request):
+    datos = _servicio.inventario_completo()
+    return JsonResponse({
+        "total": len(datos),
+        "criticos": sum(1 for d in datos if d["critico"]),
+        "agotados": sum(1 for d in datos if d["agotado"]),
+        "inventario": datos,
+    })
+
+
+# ---------------- Reponer stock (admin nivel 2) ----------------
+@require_POST
+@requiere_admin(nivel_minimo=2)
+def reponer(request):
+    actual = usuario_actual(request)
+    datos = leer_json(request)
+    resultado = _servicio.reponer_stock(
+        datos.get("codigo_producto"),
+        datos.get("codigo_talla"),
+        datos.get("cantidad"),
+        actual["id_usuario"])
+    return JsonResponse({"mensaje": "Stock repuesto", "producto": resultado})
 
 
 # ---------------- Comprobar stock de una talla ----------------

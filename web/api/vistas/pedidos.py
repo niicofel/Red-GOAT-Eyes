@@ -1,15 +1,15 @@
 # ============================================================
-# VISTAS DE PEDIDOS (parte del cliente)
-# Calcular totales, metodos de pago, registrar la compra y
-# consultar pedidos. Antes: routes/pedidos_bp.py. Todos los
-# pedidos, cambio de estado y correos son del panel (5E).
+# VISTAS DE PEDIDOS
+# Calcular totales, metodos de pago, registrar la compra y consultar
+# pedidos (cliente), mas todos los pedidos, cambio de estado y cola
+# de correos (panel). Antes: routes/pedidos_bp.py
 # ============================================================
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from nucleo.services import CorreoService, PedidoService
 
-from api.respuestas import error_json, leer_json
-from api.sesion import requiere_sesion, usuario_actual
+from api.respuestas import error_json, leer_json, parametro_entero
+from api.sesion import requiere_admin, requiere_sesion, usuario_actual
 
 _servicio = PedidoService()
 _correo = CorreoService()
@@ -50,6 +50,30 @@ def mios(request):
     return JsonResponse({"total": len(datos), "pedidos": datos})
 
 
+# ---------------- Todos los pedidos (solo admin) ----------------
+@require_GET
+@requiere_admin()
+def todos(request):
+    limite = parametro_entero(request, "limite", 100)
+    datos = _servicio.listar_todos(limite)
+    return JsonResponse({"total": len(datos), "pedidos": datos})
+
+
+# ---------------- Estado del correo (solo admin) ----------------
+@require_GET
+@requiere_admin()
+def correos_estado(request):
+    return JsonResponse(_correo.probar_conexion())
+
+
+# ---------------- Procesar la cola de correos (solo admin) ----------------
+@require_POST
+@requiere_admin()
+def correos_procesar(request):
+    limite = parametro_entero(request, "limite", 20)
+    return JsonResponse(_correo.enviar_pendientes(limite))
+
+
 # ---------------- Detalle de un pedido ----------------
 # Un cliente solo puede ver los suyos: si no, responde 403
 @require_GET
@@ -62,3 +86,15 @@ def detalle(request, codigo):
     if actual["rol"] != "administrador" and pedido["email"] != actual["email"]:
         return error_json("PERMISO_DENEGADO", "Este pedido no le pertenece", 403)
     return JsonResponse(pedido)
+
+
+# ---------------- Cambiar el estado (admin nivel 2) ----------------
+# PATCH porque modifica una parte del pedido. Si la transicion no esta
+# permitida, el procedimiento lo rechaza con 409 REGLA_NEGOCIO
+@require_http_methods(["PATCH"])
+@requiere_admin(nivel_minimo=2)
+def cambiar_estado(request, codigo):
+    actual = usuario_actual(request)
+    datos = leer_json(request)
+    _servicio.cambiar_estado(codigo, datos.get("estado"), actual["id_usuario"])
+    return JsonResponse({"mensaje": "Estado actualizado", "pedido": _servicio.obtener(codigo)})

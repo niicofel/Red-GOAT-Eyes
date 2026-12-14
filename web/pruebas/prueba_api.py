@@ -561,6 +561,134 @@ def probar_errores_postgresql():
               and "cedula" in respuesta.json()["mensaje"])
     logging.disable(logging.NOTSET)
 
+# ---------------- 5E: panel de administracion ----------------
+RUTAS_PANEL = [
+    "/api/productos/inventario", "/api/contacto/mensajes", "/api/pedidos/todos",
+    "/api/pedidos/correos/estado", "/api/reportes/resumen", "/api/reportes/ventas",
+    "/api/reportes/clientes", "/api/reportes/stock", "/api/reportes/mensajes",
+]
+
+
+# Para una peticion que provoca un error dentro de PostgreSQL (ver provocar):
+# corre en un SAVEPOINT que se deshace al terminar. "peticion" es una
+# funcion sin argumentos (lambda) que hace la llamada.
+def aislado(peticion):
+    with transaction.atomic():
+        respuesta = peticion()
+        transaction.set_rollback(True)
+    return respuesta
+
+
+def parchar(navegador, ruta, datos):
+    return navegador.patch(ruta, datos, content_type="application/json",
+                           HTTP_X_CSRFTOKEN=navegador.cookies["csrftoken"].value)
+
+
+def probar_panel():
+    titulo("PANEL: inventario, reposicion, pedidos, correos y reportes")
+    logging.disable(logging.CRITICAL)  # los errores de esta seccion son a proposito
+
+    cliente, enviar_cliente = abrir_navegador()
+    enviar_cliente("/api/auth/registro", {
+        "email": "cliente.panel@example.com", "password": "clave-segura-123",
+        "nombres": "Cliente", "apellidos": "Del Panel", "cedula": "0102030400",
+        "telefono": "0991234567", "id_ciudad": 1})
+    admin, enviar_admin = abrir_navegador()
+    enviar_admin("/api/auth/login", {"email": os.environ.get("RGE_ADMIN_EMAIL"),
+                                     "password": os.environ.get("RGE_ADMIN_PASSWORD")})
+
+    # --- Proteccion de las rutas del panel ---
+    comprobar(f"Las {len(RUTAS_PANEL)} rutas del panel piden sesion: 401 sin login",
+              all(NAVEGADOR.get(r).status_code == 401 for r in RUTAS_PANEL))
+    comprobar("Un cliente recibe 403 en todas",
+              all(cliente.get(r).status_code == 403 for r in RUTAS_PANEL))
+    respuestas = [admin.get(r) for r in RUTAS_PANEL]
+    comprobar("El administrador recibe 200 en JSON en todas",
+              all(r.status_code == 200 and es_json(r) for r in respuestas))
+
+    # --- Inventario y reposicion ---
+    datos = admin.get("/api/productos/inventario").json()
+    comprobar("El inventario trae las 72 combinaciones de producto y talla",
+              datos["total"] == 72 == len(datos["inventario"]))
+
+    talla_m = NAVEGADOR.get("/api/productos/RGE-HOO-004").json()["tallas"][1]
+    antes = talla_m["stock"]
+    reposicion = {"codigo_producto": "RGE-HOO-004", "codigo_talla": "M", "cantidad": 5}
+    respuesta = enviar_admin("/api/productos/reponer", reposicion)
+    producto = respuesta.json().get("producto") or {}
+    comprobar(f"Reponer 5 de COLD SPIRIT talla M: {antes} -> {antes + 5}",
+              respuesta.status_code == 200 and producto.get("talla") == "M"
+              and producto.get("stock") == antes + 5)
+    respuesta = enviar_admin("/api/productos/reponer", {**reposicion, "cantidad": 0})
+    comprobar("Reponer 0 unidades: 400 que senala el campo cantidad",
+              respuesta.status_code == 400 and respuesta.json()["campo"] == "cantidad")
+    respuesta = aislado(lambda: enviar_admin("/api/productos/reponer",
+                                             {**reposicion, "codigo_producto": "RGE-XXX-999"}))
+    comprobar("Reponer un producto que no existe: 404 con el mensaje del procedimiento",
+              respuesta.status_code == 404 and "RGE-XXX-999" in respuesta.json()["mensaje"])
+    respuesta = enviar_cliente("/api/productos/reponer", reposicion)
+    comprobar("Un cliente no puede reponer stock: 403", respuesta.status_code == 403)
+
+    # --- Pedidos y cambio de estado ---
+    metodo = NAVEGADOR.get("/api/pedidos/metodos-pago").json()["metodos"][0]["id_metodo"]
+    with mock.patch.object(pedidos._correo, "enviar_pendientes_en_segundo_plano"):
+        respuesta = enviar_cliente("/api/pedidos", {
+            "email": "cliente.panel@example.com", "id_metodo_pago": metodo,
+            "direccion": "Av. del Panel 5-67", "id_ciudad": 1,
+            "items": [{"id_producto_talla": talla_m["id_producto_talla"], "cantidad": 1}]})
+    codigo = respuesta.json()["pedido"]["codigo_pedido"]
+    datos = admin.get("/api/pedidos/todos").json()
+    comprobar("GET /api/pedidos/todos incluye el pedido nuevo",
+              codigo in [p["codigo_pedido"] for p in datos["pedidos"]])
+
+    ruta = f"/api/pedidos/{codigo}/estado"
+    respuesta = parchar(admin, ruta, {"estado": "En preparacion"})
+    comprobar("PATCH de Pagado a En preparacion: 200",
+              respuesta.status_code == 200
+              and respuesta.json()["pedido"]["estado"] == "En preparacion")
+    respuesta = aislado(lambda: parchar(admin, ruta, {"estado": "Entregado"}))
+    comprobar("Saltar de En preparacion a Entregado: 409 REGLA_NEGOCIO",
+              respuesta.status_code == 409 and respuesta.json()["error"] == "REGLA_NEGOCIO"
+              and "Transicion no permitida" in respuesta.json()["mensaje"])
+    respuesta = aislado(lambda: parchar(admin, ruta, {"estado": "Inventado"}))
+    comprobar("Un estado que no existe: 400 con el mensaje del procedimiento",
+              respuesta.status_code == 400 and "no existe" in respuesta.json()["mensaje"])
+    respuesta = aislado(lambda: parchar(admin, "/api/pedidos/RGE-2000-9999/estado",
+                                        {"estado": "Enviado"}))
+    comprobar("Cambiar el estado de un pedido que no existe: 404",
+              respuesta.status_code == 404)
+    comprobar("Un cliente no puede cambiar estados: 403",
+              parchar(cliente, ruta, {"estado": "Cancelado"}).status_code == 403)
+    comprobar("GET en la ruta de estado no se permite: 405",
+              admin.get(ruta).status_code == 405)
+
+    # --- Cola de correos (sin conectarse a Gmail de verdad) ---
+    estado_smtp = {"configurado": False, "conectado": False, "mensaje": "prueba"}
+    with mock.patch.object(pedidos._correo, "probar_conexion", return_value=estado_smtp):
+        comprobar("GET /api/pedidos/correos/estado responde el estado del SMTP",
+                  admin.get("/api/pedidos/correos/estado").json() == estado_smtp)
+    resumen_cola = {"pendientes": 0, "enviados": 0, "fallidos": 0, "detalles": []}
+    with mock.patch.object(pedidos._correo, "enviar_pendientes",
+                           return_value=resumen_cola) as procesar:
+        respuesta = enviar_admin("/api/pedidos/correos/procesar?limite=5")
+        comprobar("POST correos/procesar?limite=5 procesa la cola con ese limite",
+                  respuesta.status_code == 200 and procesar.call_args.args == (5,))
+
+    # --- Reportes ---
+    comprobar("El resumen cuenta los 24 productos activos",
+              admin.get("/api/reportes/resumen").json().get("productos") == 24)
+    respuesta = admin.get("/api/reportes/ventas?desde=2026-01-01&hasta=2026-12-31")
+    comprobar("Ventas con rango de fechas: 200", respuesta.status_code == 200)
+    respuesta = admin.get("/api/reportes/ventas?desde=13-12-2026")
+    comprobar("Una fecha mal escrita: 400 que senala el campo desde",
+              respuesta.status_code == 400 and respuesta.json()["campo"] == "desde")
+    respuesta = admin.get("/api/reportes/clientes?limite=5")
+    comprobar("El ranking de clientes respeta ?limite=5", respuesta.json()["total"] <= 5)
+    respuesta = admin.get("/api/reportes/mensajes?hasta=2026-12-31")
+    comprobar("Mensajes de contacto hasta una fecha: 200", respuesta.status_code == 200)
+
+    logging.disable(logging.NOTSET)
+
 def main():
     print()
     print("#" * 66)
@@ -578,6 +706,7 @@ def main():
         probar_cuentas()
         probar_compra()
         probar_errores_postgresql()
+        probar_panel()
         transaction.set_rollback(True)
 
     print()
