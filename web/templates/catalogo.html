@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{#- ============================================================
+    CATALOGO.HTML
+    Una sola plantilla para /productos/ y para cada categoria.
+    Antes eran 4 paginas (productos, hoodies, pantalones y
+    accesorios) con las 24 tarjetas escritas a mano; ahora el
+    {% for %} las arma con los datos reales de la base.
+    ============================================================ #}
+
+{% block titulo %}{{ categoria.nombre if categoria else "Productos" }} | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="catalogo">
+        <div class="container">
+
+            <div class="mb-4">
+                <h1 class="titulo-seccion">{{ categoria.nombre if categoria else "Todos los productos" }}</h1>
+                {% if categoria %}
+                    <p class="text-secondary mb-1">{{ categoria.descripcion }}</p>
+                {% endif %}
+                <p class="small text-secondary mb-0">{{ productos|length }} productos</p>
+            </div>
+
+            {% if productos %}
+                {# 1 columna en el celular, 2 en tablet y 3 en escritorio #}
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">
+                    {% for p in productos %}
+                        <div class="col">
+
+                            {# ---------------- Tarjeta de producto ---------------- #}
+                            {# data-codigo y data-imagen los usa catalogo.js para abrir la ficha #}
+                            <article class="card producto h-100"
+                                     data-codigo="{{ p.codigo }}"
+                                     data-imagen="{{ imagen(p.imagen) }}">
+
+                                <div class="producto-imagen">
+                                    <span class="badge-categoria">{{ p.categoria }}</span>
+                                    {% if p.disponible %}
+                                        <span class="badge-stock">{{ p.stock }} disponibles</span>
+                                    {% else %}
+                                        <span class="badge-stock agotado">Agotado</span>
+                                    {% endif %}
+                                    <img src="{{ imagen(p.imagen) }}" alt="{{ p.alt or p.nombre }}" loading="lazy">
+                                </div>
+
+                                <div class="card-body d-flex flex-column">
+                                    <h2 class="producto-nombre">{{ p.nombre }}</h2>
+
+                                    <p class="precio">
+                                        {% if p.en_oferta %}
+                                            <span class="precio-anterior">{{ "$%.2f"|format(p.precio) }}</span>
+                                        {% endif %}
+                                        {{ "$%.2f"|format(p.precio_final) }}
+                                    </p>
+
+                                    <div class="mb-3">
+                                        {% for talla in p.tallas %}
+                                            <span class="badge-talla">{{ talla }}</span>
+                                        {% endfor %}
+                                    </div>
+
+                                    {# mt-auto empuja el boton al fondo: todos quedan alineados #}
+                                    <button type="button" class="btn-ver-mas mt-auto"
+                                            {{ "disabled" if not p.disponible }}>
+                                        {{ "Ver detalles" if p.disponible else "Agotado" }}
+                                    </button>
+                                </div>
+
+                            </article>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-center text-secondary py-5">No hay productos en esta categoría por ahora.</p>
+            {% endif %}
+
+        </div>
+    </section>
+
+
+    {# ---------------- Ficha del producto (modal de Bootstrap) ---------------- #}
+    {# Empieza vacia: catalogo.js la llena con el detalle que pide a la API #}
+    <div class="modal fade" id="modal-producto" tabindex="-1" aria-labelledby="ficha-titulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content ficha">
+
+                <button type="button" class="btn-close ficha-cerrar" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+
+                <div class="row g-4 p-4">
+                    <div class="col-md-6">
+                        <img id="ficha-imagen" class="ficha-imagen" src="" alt="">
+                    </div>
+
+                    <div class="col-md-6">
+                        <span id="ficha-categoria" class="ficha-categoria"></span>
+                        <h2 id="ficha-titulo" class="ficha-titulo"></h2>
+                        <p id="ficha-precio" class="ficha-precio"></p>
+
+                        <h3 class="ficha-subtitulo">Descripción</h3>
+                        <p id="ficha-descripcion" class="ficha-descripcion"></p>
+
+                        <h3 class="ficha-subtitulo">Seleccionar talla</h3>
+                        <div id="ficha-tallas" class="d-flex flex-wrap gap-2"></div>
+                        <small id="ficha-aviso" class="d-block text-secondary mt-2"></small>
+
+                        <div class="d-flex gap-2 mt-4">
+                            <div class="selector-cantidad">
+                                <button type="button" class="btn-cant" id="ficha-menos" aria-label="Quitar una unidad">-</button>
+                                <input type="number" id="ficha-cantidad" value="1" min="1" readonly aria-label="Cantidad">
+                                <button type="button" class="btn-cant" id="ficha-mas" aria-label="Agregar una unidad">+</button>
+                            </div>
+                            <button type="button" class="btn-agregar-modal flex-grow-1" id="ficha-agregar">
+                                Añadir al carrito
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/catalogo.js') }}"></script>
+{% endblock %}

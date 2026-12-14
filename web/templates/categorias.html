@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{#- ============================================================
+    CATEGORIAS.HTML
+    Las categorias activas, cada una con su portada.
+    Antes: pages/categorias.html, con las 3 tarjetas escritas a mano.
+    ============================================================ #}
+
+{% block titulo %}Categorías | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="catalogo">
+        <div class="container">
+
+            <h1 class="titulo-seccion mb-4">Categorías</h1>
+
+            {# Una columna en el celular y tres en escritorio #}
+            <div class="row row-cols-1 row-cols-md-3 g-4">
+                {% for c in categorias %}
+                    <div class="col">
+                        <a href="{{ url('categoria', slug=c.slug) }}" class="card categoria h-100">
+                            <div class="producto-imagen">
+                                <span class="badge-categoria">{{ c.nombre }}</span>
+                                <img src="{{ imagen(c.imagen_portada) }}"
+                                     alt="Portada de la categoría {{ c.nombre }}">
+                            </div>
+                            <div class="card-body">
+                                <h2 class="producto-nombre">{{ c.nombre }}</h2>
+                                <p class="text-secondary small">{{ c.descripcion }}</p>
+                                <p class="small mb-3">
+                                    {{ c.total_activos }} productos · desde {{ "$%.2f"|format(c.precio_minimo) }}
+                                </p>
+                                <span class="btn-categoria">Ver productos</span>
+                            </div>
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+
+        </div>
+    </section>
+{% endblock %}

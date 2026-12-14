@@ -8,8 +8,10 @@
 # ============================================================
 import logging
 import os
+import re
 import sys
 from importlib import import_module
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
@@ -21,6 +23,8 @@ django.setup()
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.test import Client
+from nucleo.services import ProductoService
+from tienda import views
 
 TOTAL = 0
 FALLOS = 0
@@ -157,6 +161,67 @@ def probar_menu_usuario():
               "<script>alert(1)</script>" not in trampa
               and "&lt;script&gt;alert(1)&lt;/script&gt;" in trampa)
 
+# ---------------- 6B: catalogo ----------------
+# Cada tarjeta: su codigo y el texto de su precio, sacados del HTML
+def tarjetas(pagina):
+    return re.findall(r'data-codigo="([^"]+)".*?<p class="precio">(.*?)</p>', pagina, re.DOTALL)
+
+
+def probar_catalogo():
+    titulo("CATALOGO: categorias y tarjetas armadas desde la base")
+    navegador = Client(HTTP_HOST="localhost")
+    servicio = ProductoService()
+
+    categorias = html(navegador, "/categorias/")
+    comprobar("/categorias/ muestra las 3 categorias con enlace a su catalogo",
+              categorias.count('class="card categoria') == 3
+              and all(f'href="/categorias/{slug}/"' in categorias
+                      for slug in ("hoodies", "pantalones", "accesorios")))
+    comprobar("Las portadas de las categorias existen en static",
+              all(finders.find(ruta) for ruta in
+                  re.findall(r'src="/static/(img/categorias/[^"]+)"', categorias))
+              and len(re.findall(r'src="/static/img/categorias/', categorias)) == 3)
+
+    productos = html(navegador, "/productos/")
+    catalogo = servicio.catalogo()
+    comprobar("/productos/ muestra los 24 productos de la base",
+              len(tarjetas(productos)) == 24 == len(catalogo))
+    precios_api = {p["codigo"]: p["precio_final"] for p in catalogo}
+    comprobar("El precio de cada tarjeta es el mismo que cobra la API",
+              all(f"${precios_api[codigo]:.2f}" in texto for codigo, texto in tarjetas(productos)))
+    imagenes = re.findall(r'<img src="/static/(img/productos/[^"]+)"', productos)
+    comprobar("Las 24 imagenes de producto existen en static",
+              len(imagenes) == 24 and all(finders.find(ruta) for ruta in imagenes))
+    comprobar("La pagina trae la ficha (modal) y carga catalogo.js",
+              productos.count('id="modal-producto"') == 1 and "/static/js/catalogo.js" in productos)
+    comprobar("La portada no carga catalogo.js", "catalogo.js" not in html(navegador))
+
+    hoodies = html(navegador, "/categorias/hoodies/")
+    codigos = [codigo for codigo, _ in tarjetas(hoodies)]
+    comprobar("/categorias/hoodies/ muestra solo los 8 hoodies",
+              len(codigos) == 8 and all(c.startswith("RGE-HOO-") for c in codigos))
+    comprobar("El titulo y la descripcion salen de la categoria",
+              "<h1" in hoodies and ">Hoodies</h1>" in hoodies and "gramaje pesado" in hoodies)
+    comprobar("En el menu, Categorias queda marcado como activo",
+              "dropdown-toggle active" in hoodies)
+    logging.disable(logging.WARNING)  # el 404 es a proposito
+    comprobar("Una categoria que no existe responde 404",
+              navegador.get("/categorias/no-existe/").status_code == 404)
+    logging.disable(logging.NOTSET)
+
+    # Producto inventado para probar lo que hoy no esta en la base:
+    # agotado, en oferta y con un nombre que trae HTML
+    falso = {"codigo": "RGE-TST-001", "nombre": "<b>Prueba</b>", "categoria": "Hoodies",
+             "imagen": "assets/img/productos/Hoodie1.png", "alt": "", "disponible": False,
+             "stock": 0, "en_oferta": True, "precio": 40.0, "precio_final": 30.0, "tallas": ["S"]}
+    with mock.patch.object(views._productos, "catalogo", return_value=[falso]):
+        pagina = html(navegador, "/productos/")
+    comprobar("Un producto agotado muestra AGOTADO y su boton desactivado",
+              "badge-stock agotado" in pagina and re.search(r"<button[^>]*\sdisabled", pagina))
+    comprobar("Un producto en oferta muestra el precio anterior tachado",
+              '<span class="precio-anterior">$40.00</span>' in pagina and "$30.00" in pagina)
+    comprobar("Un nombre con HTML se muestra escapado",
+              "<b>Prueba</b>" not in pagina and "&lt;b&gt;Prueba&lt;/b&gt;" in pagina)
 
 def main():
     print()
@@ -167,6 +232,7 @@ def main():
     probar_estructura()
     probar_csrf()
     probar_menu_usuario()
+    probar_catalogo()
 
     print()
     print("=" * 66)

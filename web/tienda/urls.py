@@ -10,10 +10,12 @@ from tienda import views
 urlpatterns = [
     path("", views.inicio, name="inicio"),
 
-    # ---------------- Pendientes de migrar (fase 6B en adelante) ----------------
-    path("categorias/", views.proximamente, {"titulo": "Categorías"}, name="categorias"),
-    path("categorias/<slug:slug>/", views.proximamente, {"titulo": "Catálogo"}, name="categoria"),
-    path("productos/", views.proximamente, {"titulo": "Productos"}, name="productos"),
+    # ---------------- Catalogo (6B) ----------------
+    path("categorias/", views.categorias, name="categorias"),
+    path("categorias/<slug:slug>/", views.catalogo, name="categoria"),
+    path("productos/", views.catalogo, name="productos"),
+
+    # ---------------- Pendientes de migrar (fase 6C en adelante) ----------------
     path("login/", views.proximamente, {"titulo": "Iniciar sesión"}, name="login"),
     path("registro/", views.proximamente, {"titulo": "Crear cuenta"}, name="registro"),
     path("carrito/", views.proximamente, {"titulo": "Carrito"}, name="carrito"),

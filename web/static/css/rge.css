@@ -259,6 +259,296 @@ textarea:focus-visible {
     border-left-color: var(--rojo);
 }
 
+/* ============================================================
+   CATALOGO (fase 6B): categorias, tarjetas de producto y ficha
+   ============================================================ */
+
+/* ---------------- Fondo y titulo de la seccion ---------------- */
+.catalogo {
+    background: var(--gris-fondo);
+    padding: 60px 0;
+}
+
+.titulo-seccion {
+    font-size: 28px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+
+/* ---------------- Tarjetas (producto y categoria) ---------------- */
+.card.producto,
+.card.categoria {
+    border: none;
+    border-radius: 0;
+    color: var(--negro);
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform var(--transicion), box-shadow var(--transicion);
+}
+
+.card.producto:hover,
+.card.categoria:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+}
+
+.producto-imagen {
+    position: relative;
+    background: #eeeeee;
+}
+
+.producto-imagen img {
+    width: 100%;
+    height: 320px;
+    object-fit: contain;
+    padding: 20px;
+    display: block;
+}
+
+
+/* ---------------- Etiquetas sobre la imagen ---------------- */
+.badge-categoria,
+.badge-stock {
+    position: absolute;
+    top: 15px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: #ffffff;
+    text-transform: uppercase;
+}
+
+.badge-categoria {
+    left: 15px;
+    background: var(--rojo);
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.badge-stock {
+    right: 15px;
+    background: var(--exito);
+}
+
+.badge-stock.agotado {
+    background: #777777;
+}
+
+
+/* ---------------- Nombre, precio y tallas ---------------- */
+.producto-nombre {
+    font-size: 20px;
+    font-weight: bold;
+    margin-bottom: 10px;
+}
+
+.precio {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 10px;
+}
+
+/* El precio de antes aparece tachado cuando hay oferta */
+.precio-anterior {
+    text-decoration: line-through;
+    color: #777777;
+    font-size: 14px;
+    font-weight: normal;
+    margin-right: 8px;
+}
+
+.badge-talla {
+    display: inline-block;
+    border: 1px solid #dddddd;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 2px 8px;
+    margin: 0 4px 4px 0;
+}
+
+
+/* ---------------- Botones de las tarjetas ---------------- */
+.btn-ver-mas {
+    width: 100%;
+    padding: 12px;
+    background: var(--rojo);
+    color: #ffffff;
+    border: none;
+    font-weight: bold;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    transition: background-color var(--transicion);
+}
+
+.btn-ver-mas:hover {
+    background: var(--rojo-oscuro);
+}
+
+.btn-ver-mas:disabled {
+    background: #777777;
+    cursor: not-allowed;
+}
+
+.btn-categoria {
+    display: inline-block;
+    padding: 10px 20px;
+    border: 2px solid var(--negro);
+    font-size: 14px;
+    transition: background-color var(--transicion), color var(--transicion);
+}
+
+.card.categoria:hover .btn-categoria {
+    background: var(--negro);
+    color: #ffffff;
+}
+
+
+/* ---------------- Ficha del producto (modal) ---------------- */
+.ficha {
+    border-radius: 4px;
+}
+
+.ficha-cerrar {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+}
+
+.ficha-imagen {
+    width: 100%;
+    max-height: 420px;
+    object-fit: contain;
+    background: #eeeeee;
+    border-radius: 4px;
+    padding: 10px;
+}
+
+.ficha-categoria {
+    font-size: 11px;
+    color: var(--rojo);
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.ficha-titulo {
+    font-size: 22px;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin: 4px 0 8px;
+}
+
+.ficha-precio {
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.ficha-subtitulo {
+    font-size: 11px;
+    font-weight: bold;
+    color: #777777;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin: 14px 0 6px;
+}
+
+.ficha-descripcion {
+    font-size: 14px;
+    color: #635f5f;
+}
+
+
+/* ---------------- Botones de talla (S, M, L...) ---------------- */
+.btn-talla {
+    min-width: 42px;
+    height: 38px;
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 13px;
+    transition: all var(--transicion);
+}
+
+.btn-talla:hover:not(:disabled) {
+    border-color: var(--rojo);
+    color: var(--rojo);
+}
+
+.btn-talla.elegida {
+    background: var(--rojo);
+    border-color: var(--rojo);
+    color: #ffffff;
+}
+
+.btn-talla:disabled {
+    opacity: 0.35;
+    text-decoration: line-through;
+    cursor: not-allowed;
+}
+
+
+/* ---------------- Cantidad (- 1 +) y boton de anadir ---------------- */
+.selector-cantidad {
+    display: flex;
+    border: 1px solid #dddddd;
+    border-radius: 4px;
+    background: var(--gris-fondo);
+    overflow: hidden;
+}
+
+.btn-cant {
+    width: 36px;
+    height: 42px;
+    background: none;
+    border: none;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.btn-cant:hover {
+    background: #dddddd;
+}
+
+.selector-cantidad input {
+    width: 40px;
+    height: 42px;
+    border: none;
+    background: none;
+    text-align: center;
+    font-weight: bold;
+    appearance: textfield;
+}
+
+.selector-cantidad input::-webkit-inner-spin-button,
+.selector-cantidad input::-webkit-outer-spin-button {
+    appearance: none;
+}
+
+.btn-agregar-modal {
+    height: 42px;
+    background: var(--rojo);
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.btn-agregar-modal:hover:not(:disabled) {
+    background: var(--rojo-oscuro);
+}
+
+.btn-agregar-modal:disabled {
+    background: #777777;
+}
+
+
 
 /* ---------------- Celular ---------------- */
 @media (max-width: 767.98px) {
