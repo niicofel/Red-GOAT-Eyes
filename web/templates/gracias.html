@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{#- ============================================================
+    GRACIAS.HTML
+    Comprobante de la compra, armado en el servidor con el pedido
+    real de la base: /gracias/RGE-2026-0001/
+    Antes lo dibujaba gracias.js leyendo el codigo de localStorage.
+    ============================================================ #}
+
+{% block titulo %}Pedido {{ pedido.codigo_pedido }} | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-lg-8">
+                    <div class="tarjeta-formulario text-center">
+
+                        <i class="fa-solid fa-circle-check gracias-icono"></i>
+                        <h1 class="titulo-seccion">¡Gracias por tu compra!</h1>
+                        <p class="text-secondary">
+                            Tu pedido quedó en estado <strong>{{ pedido.estado }}</strong>.
+                            Te enviaremos el recibo en PDF a <strong>{{ pedido.email }}</strong>.
+                        </p>
+
+                        <div class="codigo-pedido">
+                            <span>Número de pedido</span>
+                            <strong>{{ pedido.codigo_pedido }}</strong>
+                        </div>
+
+
+                        {# ---------------- Datos de la compra ---------------- #}
+                        <dl class="row text-start datos-pedido">
+                            <dt class="col-sm-4">Cliente</dt>
+                            <dd class="col-sm-8">{{ pedido.cliente }}</dd>
+
+                            <dt class="col-sm-4">Método de pago</dt>
+                            <dd class="col-sm-8">{{ pedido.metodo_pago or "No especificado" }}</dd>
+
+                            <dt class="col-sm-4">Entrega</dt>
+                            <dd class="col-sm-8">
+                                {{ pedido.direccion }}{% if pedido.referencia %} ({{ pedido.referencia }}){% endif %}
+                            </dd>
+                        </dl>
+
+
+                        {# ---------------- Productos comprados ---------------- #}
+                        <h2 class="subtitulo-tarjeta text-start mt-4">Detalle del pedido</h2>
+                        <div class="table-responsive">
+                            <table class="table align-middle text-start">
+                                <thead>
+                                    <tr>
+                                        <th>Producto</th>
+                                        <th>Talla</th>
+                                        <th class="text-center">Cantidad</th>
+                                        <th class="text-end">Precio</th>
+                                        <th class="text-end">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for linea in pedido.detalles %}
+                                        <tr>
+                                            <td>{{ linea.producto }}</td>
+                                            <td>{{ linea.talla }}</td>
+                                            <td class="text-center">{{ linea.cantidad }}</td>
+                                            <td class="text-end">{{ "$%.2f"|format(linea.precio_unitario) }}</td>
+                                            <td class="text-end">{{ "$%.2f"|format(linea.subtotal_linea) }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="text-start">
+                            <div class="resumen-linea">
+                                <span>Subtotal</span>
+                                <span>{{ "$%.2f"|format(pedido.subtotal) }}</span>
+                            </div>
+                            <div class="resumen-linea">
+                                <span>IVA</span>
+                                <span>{{ "$%.2f"|format(pedido.iva) }}</span>
+                            </div>
+                            <div class="resumen-linea resumen-total">
+                                <span>Total</span>
+                                <span>{{ "$%.2f"|format(pedido.total) }}</span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-center gap-3 mt-4">
+                            <a href="{{ url('productos') }}" class="btn-categoria text-decoration-none text-dark">Seguir comprando</a>
+                            <a href="{{ url('inicio') }}" class="btn-categoria text-decoration-none text-dark">Volver al inicio</a>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+{% endblock %}

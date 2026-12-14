@@ -1,8 +1,9 @@
 // ============================================================
 // CARRITO.JS
-// Solo en carrito.html. Pinta las lineas y los totales.
-// Cada talla es una linea aparte, por eso todo se identifica
-// con id_producto_talla y no con el codigo del producto.
+// Solo en carrito.html. Dibuja las lineas guardadas en el
+// navegador y pide los totales al servidor. Cada talla es una
+// linea aparte, por eso todo se identifica con id_producto_talla.
+// A donde lleva "Continuar al pago" ya lo decidio el servidor.
 // ============================================================
 document.addEventListener("DOMContentLoaded", async function () {
 
@@ -10,20 +11,14 @@ document.addEventListener("DOMContentLoaded", async function () {
 // ---------------- Elementos de la pagina ----------------
     const contenedor = document.getElementById("carrito-items");
     const vacio      = document.getElementById("carrito-vacio");
-    const botonPagar = document.getElementById("btn-continuar");
-    const avisoLogin = document.getElementById("aviso-login");
+    const continuar  = document.getElementById("btn-continuar");   // no existe si es admin
 
     if (!contenedor) {
         return;
     }
 
-    await rgeCargarSesion();
     await rgeSincronizarCarrito();
     await pintarCarrito();
-
-    if (botonPagar) {
-        botonPagar.addEventListener("click", continuarAlPago);
-    }
 
 
 // ---------------- Dibujar el carrito ----------------
@@ -31,29 +26,12 @@ document.addEventListener("DOMContentLoaded", async function () {
     async function pintarCarrito() {
         const carrito = rgeLeerCarrito();
         contenedor.textContent = "";
+        vacio.classList.toggle("d-none", carrito.length > 0);
 
         if (carrito.length === 0) {
-            if (vacio) {
-                vacio.style.display = "block";
-            }
-            if (botonPagar) {
-                botonPagar.disabled = true;
-            }
-            if (avisoLogin) {
-                avisoLogin.classList.add("oculto");
-            }
+            activarContinuar(false);
             actualizarResumen({ subtotal: 0, iva: 0, total: 0 });
             return;
-        }
-
-        if (vacio) {
-            vacio.style.display = "none";
-        }
-        if (botonPagar) {
-            botonPagar.disabled = false;
-        }
-        if (avisoLogin && rgeHaySesion()) {
-            avisoLogin.classList.add("oculto");
         }
 
         carrito.forEach(function (item) {
@@ -62,68 +40,54 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         try {
             actualizarResumen(await rgeCalcularTotalesServidor(carrito));
+            activarContinuar(true);
         } catch (error) {
-            actualizarResumen(rgeCalcularTotales(carrito));
+            // Sin totales del servidor no se deja continuar (por ejemplo, si falta stock)
+            actualizarResumen(null);
+            activarContinuar(false);
+            rgeNotificar(error.mensaje, "aviso");
+        }
+    }
 
-            if (error.codigo === "STOCK_INSUFICIENTE") {
-                rgeNotificar(error.mensaje, "aviso");
-            }
+    function activarContinuar(activo) {
+        if (continuar) {
+            continuar.classList.toggle("disabled", !activo);
+            continuar.setAttribute("aria-disabled", activo ? "false" : "true");
         }
     }
 
 
 // ---------------- Una linea del carrito ----------------
-// Muestra el producto con su talla, la cantidad y el subtotal
+// Todo con createElement y textContent, nunca innerHTML
     function crearFila(item) {
-
-        const fila = document.createElement("article");
-        fila.className = "carrito-item";
+        const fila = crear("article", "carrito-item");
 
         const imagen = document.createElement("img");
         imagen.className = "carrito-item-imagen";
         imagen.src = item.imagen;
         imagen.alt = item.nombre;
 
-        const datos = document.createElement("div");
-        datos.className = "carrito-item-datos";
+        const datos = crear("div", "flex-grow-1");
+        datos.appendChild(crear("h3", "carrito-item-nombre", item.nombre));
+        datos.appendChild(crear("p", "carrito-item-categoria",
+            item.talla ? item.categoria + "  ·  Talla " + item.talla : item.categoria));
+        datos.appendChild(crear("p", "carrito-item-precio",
+            rgeFormatearPrecio(item.precio * item.cantidad)));
 
-        const titulo = document.createElement("h3");
-        titulo.textContent = item.nombre;
+        const acciones = crear("div", "d-flex flex-column align-items-end gap-2");
 
-        const categoria = document.createElement("p");
-        categoria.className = "carrito-item-categoria";
-        categoria.textContent = item.talla
-            ? item.categoria + "  ·  Talla " + item.talla
-            : item.categoria;
-
-        const precio = document.createElement("p");
-        precio.className = "carrito-item-precio";
-        precio.textContent = rgeFormatearPrecio(item.precio * item.cantidad);
-
-        datos.appendChild(titulo);
-        datos.appendChild(categoria);
-        datos.appendChild(precio);
-
-        const acciones = document.createElement("div");
-        acciones.className = "carrito-item-acciones";
-
-        const control = document.createElement("div");
-        control.className = "cantidad-control";
-
-        const menos = document.createElement("button");
+        const control = crear("div", "selector-cantidad");
+        const menos = crear("button", "btn-cant", "-");
         menos.type = "button";
-        menos.textContent = "-";
         menos.setAttribute("aria-label", "Quitar una unidad");
         menos.addEventListener("click", function () {
             cambiarCantidad(item.id_producto_talla, -1);
         });
 
-        const cantidad = document.createElement("span");
-        cantidad.textContent = item.cantidad;
+        const cantidad = crear("span", "carrito-item-cantidad", item.cantidad);
 
-        const mas = document.createElement("button");
+        const mas = crear("button", "btn-cant", "+");
         mas.type = "button";
-        mas.textContent = "+";
         mas.setAttribute("aria-label", "Agregar una unidad");
         mas.addEventListener("click", function () {
             cambiarCantidad(item.id_producto_talla, 1);
@@ -133,10 +97,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         control.appendChild(cantidad);
         control.appendChild(mas);
 
-        const eliminar = document.createElement("button");
+        const eliminar = crear("button", "btn-eliminar", "Eliminar");
         eliminar.type = "button";
-        eliminar.className = "btn-eliminar";
-        eliminar.textContent = "Eliminar";
         eliminar.addEventListener("click", function () {
             eliminarItem(item.id_producto_talla);
         });
@@ -147,8 +109,16 @@ document.addEventListener("DOMContentLoaded", async function () {
         fila.appendChild(imagen);
         fila.appendChild(datos);
         fila.appendChild(acciones);
-
         return fila;
+    }
+
+    function crear(etiqueta, clases, texto) {
+        const elemento = document.createElement(etiqueta);
+        elemento.className = clases;
+        if (texto !== undefined) {
+            elemento.textContent = texto;
+        }
+        return elemento;
     }
 
 
@@ -168,7 +138,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         const nueva = item.cantidad + cambio;
 
         if (nueva <= 0) {
-            eliminarItem(idProductoTalla);
+            await eliminarItem(idProductoTalla);
             return;
         }
 
@@ -205,46 +175,14 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 // ---------------- Escribir subtotal, IVA y total ----------------
+// Con null (el servidor no pudo calcular) muestra una raya
     function actualizarResumen(totales) {
-        const subtotal = document.getElementById("resumen-subtotal");
-        const iva      = document.getElementById("resumen-iva");
-        const total    = document.getElementById("resumen-total");
-
-        if (subtotal) {
-            subtotal.textContent = rgeFormatearPrecio(totales.subtotal);
-        }
-        if (iva) {
-            iva.textContent = rgeFormatearPrecio(totales.iva);
-        }
-        if (total) {
-            total.textContent = rgeFormatearPrecio(totales.total);
-        }
-    }
-
-
-// ---------------- Boton de continuar al pago ----------------
-// Si no hay sesion manda al login guardando el destino en la URL
-    function continuarAlPago() {
-        const carrito = rgeLeerCarrito();
-
-        if (carrito.length === 0) {
-            rgeNotificar("Tu carrito esta vacio", "aviso");
-            return;
-        }
-
-        if (!rgeHaySesion()) {
-            if (avisoLogin) {
-                avisoLogin.classList.remove("oculto");
-            }
-            rgeNotificar("Inicia sesion para continuar con tu compra", "aviso");
-
-            setTimeout(function () {
-                window.location.href = "login.html?destino=pago";
-            }, 1200);
-            return;
-        }
-
-        window.location.href = "pago.html";
+        document.getElementById("resumen-subtotal").textContent =
+            totales ? rgeFormatearPrecio(totales.subtotal) : "—";
+        document.getElementById("resumen-iva").textContent =
+            totales ? rgeFormatearPrecio(totales.iva) : "—";
+        document.getElementById("resumen-total").textContent =
+            totales ? rgeFormatearPrecio(totales.total) : "—";
     }
 
 });

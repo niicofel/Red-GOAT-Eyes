@@ -7,11 +7,13 @@
 from api.sesion import usuario_actual
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET
-from nucleo.services import AuthService, ProductoService
+from nucleo.services import AuthService, PedidoService, ProductoService
 
 _productos = ProductoService()
 _auth = AuthService()
+_pedidos = PedidoService()
 
 
 # ---------------- Portada ----------------
@@ -77,6 +79,62 @@ def registro(request):
         "viene_del_carrito": _viene_del_carrito(request),
         "ciudades": _auth.obtener_ciudades(),
     })
+
+
+# ---------------- El IVA para mostrar: "15" ----------------
+# Sale de fn_tasa_iva() en la base, la misma que usa el cobro
+def _porcentaje_iva():
+    return f"{PedidoService._tasa_iva() * 100:.2f}".rstrip("0").rstrip(".")
+
+
+# ---------------- Carrito ----------------
+# El carrito vive en el navegador (localStorage) y carrito.js dibuja
+# sus lineas. El servidor decide a donde lleva el boton de pagar.
+@require_GET
+def carrito(request):
+    actual = usuario_actual(request)
+    return render(request, "carrito.html", {
+        "con_sesion": actual is not None,
+        "es_admin": actual is not None and actual["rol"] == "administrador",
+        "porcentaje_iva": _porcentaje_iva(),
+    })
+
+
+# ---------------- Pago ----------------
+# Sin sesion va al login; un administrador no puede comprar. Los metodos
+# de pago y la direccion principal del cliente salen de la base.
+@require_GET
+def pago(request):
+    actual = usuario_actual(request)
+    if actual is None:
+        return redirect(reverse("login") + "?destino=pago")
+    if actual["rol"] == "administrador":
+        return redirect("carrito")
+
+    direcciones = _auth.obtener_direcciones(actual["id_usuario"])
+    return render(request, "pago.html", {
+        "cliente": actual,
+        "metodos": _pedidos.metodos_pago(),
+        "direccion": direcciones[0]["calle_principal"] if direcciones else "",
+        "porcentaje_iva": _porcentaje_iva(),
+    })
+
+
+# ---------------- Comprobante de la compra ----------------
+# /gracias/RGE-2026-0001/ lee el pedido de la base. Solo lo ve su
+# dueno o un administrador; a cualquier otro le responde 404.
+@require_GET
+def gracias(request, codigo):
+    actual = usuario_actual(request)
+    if actual is None:
+        return redirect("login")
+
+    pedido = _pedidos.obtener(codigo)
+    es_suyo = pedido is not None and (actual["rol"] == "administrador"
+                                      or pedido["email"] == actual["email"])
+    if not es_suyo:
+        raise Http404("No existe ese pedido")
+    return render(request, "gracias.html", {"pedido": pedido})
 
 
 # ---------------- Paginas que todavia no se migran ----------------

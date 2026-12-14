@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{#- ============================================================
+    CARRITO.HTML
+    El carrito vive en el navegador (localStorage), asi que las
+    lineas las dibuja carrito.js. El servidor pone el IVA de la
+    base y decide a donde lleva el boton: al pago si hay sesion,
+    al login si no. Antes: pages/carrito.html
+    ============================================================ #}
+
+{% block titulo %}Mi carrito | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container">
+
+            <h1 class="titulo-seccion mb-4">Mi carrito</h1>
+
+            <div class="row g-4">
+
+                {# ---------------- Lineas del carrito ---------------- #}
+                <div class="col-lg-8">
+                    <div id="carrito-vacio" class="tarjeta-formulario text-center d-none">
+                        <i class="fa-solid fa-cart-shopping fa-3x text-secondary mb-3"></i>
+                        <p class="mb-4">Tu carrito está vacío</p>
+                        <a href="{{ url('productos') }}" class="btn-rge">Ver productos</a>
+                    </div>
+
+                    {# Aqui carrito.js dibuja una linea por cada producto y talla #}
+                    <div id="carrito-items" class="d-flex flex-column gap-3"></div>
+                </div>
+
+
+                {# ---------------- Resumen: los totales los calcula el servidor ---------------- #}
+                <div class="col-lg-4">
+                    <aside class="tarjeta-formulario">
+                        <h2 class="subtitulo-tarjeta">Resumen del pedido</h2>
+
+                        <div class="resumen-linea">
+                            <span>Subtotal</span>
+                            <span id="resumen-subtotal">$0.00</span>
+                        </div>
+                        <div class="resumen-linea">
+                            <span>IVA ({{ porcentaje_iva }}%)</span>
+                            <span id="resumen-iva">$0.00</span>
+                        </div>
+                        <div class="resumen-linea resumen-total">
+                            <span>Total</span>
+                            <span id="resumen-total">$0.00</span>
+                        </div>
+
+                        {% if es_admin %}
+                            <p class="aviso-checkout mt-3 mb-0">
+                                <i class="fa-solid fa-circle-info"></i>
+                                Las cuentas de administrador no pueden comprar.
+                                Inicia sesión con una cuenta de cliente.
+                            </p>
+                        {% else %}
+                            {# Empieza desactivado; carrito.js lo activa si hay productos #}
+                            <a id="btn-continuar" class="btn-rge d-block text-center mt-3 disabled" aria-disabled="true"
+                               href="{{ url('pago') if con_sesion else url('login') ~ '?destino=pago' }}">
+                                Continuar al pago
+                            </a>
+                            {% if not con_sesion %}
+                                <p class="small text-secondary mt-3 mb-0">
+                                    <i class="fa-solid fa-circle-info"></i>
+                                    Necesitas iniciar sesión para completar tu compra.
+                                </p>
+                            {% endif %}
+                        {% endif %}
+
+                        <a href="{{ url('productos') }}" class="enlace-seguir">Seguir comprando</a>
+                    </aside>
+                </div>
+
+            </div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/carrito.js') }}"></script>
+{% endblock %}

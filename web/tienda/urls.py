@@ -20,9 +20,12 @@ urlpatterns = [
     path("registro/", views.registro, name="registro"),
 
     # ---------------- Pendientes de migrar (fase 6D en adelante) ----------------
-    path("carrito/", views.proximamente, {"titulo": "Carrito"}, name="carrito"),
-    path("pago/", views.proximamente, {"titulo": "Pago"}, name="pago"),
-    path("gracias/", views.proximamente, {"titulo": "Gracias por tu compra"}, name="gracias"),
+       # ---------------- Compra (6D) ----------------
+    path("carrito/", views.carrito, name="carrito"),
+    path("pago/", views.pago, name="pago"),
+    path("gracias/<str:codigo>/", views.gracias, name="gracias"),
+
+    # ---------------- Pendientes de migrar (fase 6E en adelante) ----------------
     path("contacto/", views.proximamente, {"titulo": "Contacto"}, name="contacto"),
     path("panel/", views.proximamente, {"titulo": "Panel de administración"}, name="panel"),
 ]

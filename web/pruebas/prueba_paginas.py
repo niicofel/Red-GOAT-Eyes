@@ -2,7 +2,8 @@
 # PRUEBA DE LAS PAGINAS
 # Pide cada pagina como lo haria el navegador y revisa el HTML que
 # arma Jinja2: menu segun la sesion, enlaces, token CSRF y escapado.
-# Crece en cada parte de la fase 6. No escribe en la base.
+# Crece en cada parte de la fase 6. Lo que escribe en la base
+# se deshace al final con ROLLBACK.
 #
 # Uso:  docker compose exec web python pruebas/prueba_paginas.py
 # ============================================================
@@ -22,8 +23,9 @@ django.setup()
 
 from django.conf import settings
 from django.contrib.staticfiles import finders
+from django.db import transaction
 from django.test import Client
-from nucleo.services import AuthService, ProductoService
+from nucleo.services import AuthService, PedidoService, ProductoService
 from tienda import views
 
 TOTAL = 0
@@ -37,8 +39,6 @@ PAGINAS = {
     "/login/": "login",
     "/registro/": "registro",
     "/carrito/": "carrito",
-    "/pago/": "pago",
-    "/gracias/": "gracias",
     "/contacto/": "contacto",
     "/panel/": "panel",
 }
@@ -161,6 +161,7 @@ def probar_menu_usuario():
               "<script>alert(1)</script>" not in trampa
               and "&lt;script&gt;alert(1)&lt;/script&gt;" in trampa)
 
+
 # ---------------- 6B: catalogo ----------------
 # Cada tarjeta: su codigo y el texto de su precio, sacados del HTML
 def tarjetas(pagina):
@@ -223,6 +224,7 @@ def probar_catalogo():
     comprobar("Un nombre con HTML se muestra escapado",
               "<b>Prueba</b>" not in pagina and "&lt;b&gt;Prueba&lt;/b&gt;" in pagina)
 
+
 # ---------------- 6C: login y registro ----------------
 def probar_cuentas():
     titulo("CUENTAS: login y registro")
@@ -264,6 +266,92 @@ def probar_cuentas():
     comprobar("Un administrador con sesion que abre /login/ va al panel",
               respuesta.status_code == 302 and respuesta["Location"] == "/panel/")
 
+
+# ---------------- 6D: carrito, pago y comprobante ----------------
+def probar_compra():
+    titulo("COMPRA: carrito, pago y comprobante")
+    invitado = Client(HTTP_HOST="localhost")
+    cliente = navegador_con_sesion(id_usuario=10, email="ana@example.com", rol="cliente",
+                                   nombre="Ana Lopez", nivel_acceso=0)
+    admin = navegador_con_sesion(id_usuario=1, email="admin@example.com", rol="administrador",
+                                 nombre="Felipe Campos", nivel_acceso=3)
+
+    # --- Carrito ---
+    carrito = html(invitado, "/carrito/")
+    comprobar("/carrito/ carga carrito.js y muestra el IVA de la base (15%)",
+              "/static/js/carrito.js" in carrito and "IVA (15%)" in carrito)
+    comprobar("Sin sesion, Continuar al pago lleva al login",
+              'href="/login/?destino=pago"' in carrito)
+    comprobar("Con sesion de cliente, lleva directo al pago",
+              'href="/pago/"' in html(cliente, "/carrito/"))
+    del_admin = html(admin, "/carrito/")
+    comprobar("Un administrador ve un aviso y no tiene boton de pagar",
+              "no pueden comprar" in del_admin and 'id="btn-continuar"' not in del_admin)
+
+    # --- Pago ---
+    respuesta = invitado.get("/pago/")
+    comprobar("/pago/ sin sesion manda al login antes de mostrar el formulario",
+              respuesta.status_code == 302 and respuesta["Location"] == "/login/?destino=pago")
+    respuesta = admin.get("/pago/")
+    comprobar("/pago/ con un administrador vuelve al carrito",
+              respuesta.status_code == 302 and respuesta["Location"] == "/carrito/")
+
+    metodos = PedidoService().metodos_pago()
+    guardada = [{"calle_principal": "Av. Solano 1-23"}]
+    with mock.patch.object(views._auth, "obtener_direcciones", return_value=guardada):
+        pago = html(cliente, "/pago/")
+    comprobar("El pago trae el nombre y el correo de la sesion",
+              'value="Ana Lopez"' in pago and 'value="ana@example.com"' in pago)
+    comprobar("Y la direccion principal guardada del cliente", 'value="Av. Solano 1-23"' in pago)
+    comprobar(f"Los {len(metodos)} metodos de pago salen de la base con su id",
+              pago.count('name="metodo"') == len(metodos)
+              and all(f'value="{m["id_metodo"]}"' in pago for m in metodos))
+    comprobar("pago.js carga y el IVA es el de la base",
+              "/static/js/pago.js" in pago and "IVA (15%)" in pago)
+
+    with open(finders.find("js/carrito-contador.js"), encoding="utf-8") as archivo:
+        comprobar("El JavaScript ya no tiene el IVA escrito a mano",
+                  "RGE_IVA" not in archivo.read())
+    comprobar("gracias.js ya no existe: el comprobante lo arma el servidor",
+              not finders.find("js/gracias.js"))
+
+    # --- Comprobante, con un pedido real que se deshace al final ---
+    logging.disable(logging.WARNING)  # los 404 son a proposito
+    with transaction.atomic():
+        comprador = AuthService().registrar({
+            "email": "comprobante@example.com", "password": "clave-segura-123",
+            "nombres": "Cliente", "apellidos": "Comprobante", "cedula": "0926687856",
+            "telefono": "0991234567", "id_ciudad": 1})
+        talla_m = ProductoService().detalle("RGE-HOO-004")["tallas"][1]
+        pedido = PedidoService().registrar(comprador.id_usuario, {
+            "email": comprador.email, "id_metodo_pago": metodos[0]["id_metodo"],
+            "direccion": "Av. Solano 1-23", "referencia": "Casa <b>roja</b>", "id_ciudad": 1,
+            "items": [{"id_producto_talla": talla_m["id_producto_talla"], "cantidad": 2}]})
+
+        ruta = f"/gracias/{pedido['codigo_pedido']}/"
+        dueno = navegador_con_sesion(id_usuario=comprador.id_usuario, email=comprador.email,
+                                     rol="cliente", nombre=comprador.nombre_completo,
+                                     nivel_acceso=0)
+        comprobante = html(dueno, ruta)
+        comprobar("El dueno ve su comprobante con el codigo y el total cobrado ($80.50)",
+                  pedido["codigo_pedido"] in comprobante and "$80.50" in comprobante)
+        comprobar("Lista COLD SPIRIT talla M: 2 a $35.00 = $70.00",
+                  "COLD SPIRIT" in comprobante and "<td>M</td>" in comprobante
+                  and "$35.00" in comprobante and "$70.00" in comprobante)
+        comprobar("La referencia con HTML se muestra escapada",
+                  "Casa &lt;b&gt;roja&lt;/b&gt;" in comprobante)
+        comprobar("Otro cliente recibe 404: ni siquiera sabe que el pedido existe",
+                  cliente.get(ruta).status_code == 404)
+        comprobar("El administrador si puede verlo", admin.get(ruta).status_code == 200)
+        respuesta = invitado.get(ruta)
+        comprobar("Sin sesion, manda al login",
+                  respuesta.status_code == 302 and respuesta["Location"] == "/login/")
+        comprobar("Un codigo que no existe responde 404",
+                  dueno.get("/gracias/RGE-2000-9999/").status_code == 404)
+        transaction.set_rollback(True)
+    logging.disable(logging.NOTSET)
+
+
 def main():
     print()
     print("#" * 66)
@@ -275,6 +363,7 @@ def main():
     probar_menu_usuario()
     probar_catalogo()
     probar_cuentas()
+    probar_compra()
 
     print()
     print("=" * 66)

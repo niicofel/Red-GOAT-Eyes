@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{#- ============================================================
+    PAGO.HTML
+    Solo llega aqui un cliente con sesion (la vista revisa antes).
+    Nombre, correo, direccion y metodos de pago salen de la base;
+    pago.js arma el resumen y registra el pedido. Antes: pages/pago.html
+    ============================================================ #}
+
+{% block titulo %}Pago | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    {# Icono y ayuda de cada metodo de pago. La clave es el nombre en la base #}
+    {% set detalles_metodo = {
+        "Transferencia bancaria": ("fa-solid fa-building-columns", "Recibirás los datos de la cuenta en tu recibo"),
+        "Efectivo contra entrega": ("fa-solid fa-money-bill-wave", "Pagas al recibir tu pedido"),
+        "Deuna": ("fa-solid fa-qrcode", "Recibirás el código QR en tu recibo"),
+        "Tarjeta de credito": ("fa-regular fa-credit-card", "El cobro se procesa en el punto de entrega"),
+    } %}
+
+    <section class="seccion-gris">
+        <div class="container">
+
+            <h1 class="titulo-seccion mb-4">Confirmar pago</h1>
+
+            <div class="row g-4">
+
+                {# ---------------- Formulario ---------------- #}
+                {# data-*: direcciones que usa pago.js. CODIGO se cambia por el del pedido #}
+                <div class="col-lg-8">
+                    <form id="pagoForm" novalidate
+                          data-productos="{{ url('productos') }}"
+                          data-login="{{ url('login') }}?destino=pago"
+                          data-gracias="{{ url('gracias', codigo='CODIGO') }}">
+
+                        <div class="tarjeta-formulario mb-4">
+                            <h2 class="subtitulo-tarjeta">Datos del comprador</h2>
+
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="pago-nombre" class="form-label">Nombre completo</label>
+                                    <input type="text" class="form-control" id="pago-nombre"
+                                           value="{{ cliente.nombre }}" readonly>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="pago-email" class="form-label">Correo para el recibo</label>
+                                    <input type="email" class="form-control" id="pago-email"
+                                           value="{{ cliente.email }}" autocomplete="email" required>
+                                    <div class="invalid-feedback"></div>
+                                    <div class="form-text">A este correo enviaremos tu recibo en PDF.</div>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="pago-direccion" class="form-label">Dirección de entrega</label>
+                                    <input type="text" class="form-control" id="pago-direccion"
+                                           value="{{ direccion }}" autocomplete="street-address" required>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="pago-referencia" class="form-label">Referencia <span class="text-secondary">(opcional)</span></label>
+                                    <input type="text" class="form-control" id="pago-referencia">
+                                    <div class="invalid-feedback"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tarjeta-formulario mb-4">
+                            <h2 class="subtitulo-tarjeta">Método de pago</h2>
+
+                            {# btn-check: el radio se esconde y su label hace de boton #}
+                            <div class="row g-3">
+                                {% for m in metodos %}
+                                    {% set icono, ayuda = detalles_metodo.get(m.nombre, ("fa-solid fa-wallet", "")) %}
+                                    <div class="col-md-6">
+                                        <input type="radio" class="btn-check" name="metodo"
+                                               id="metodo-{{ m.id_metodo }}" value="{{ m.id_metodo }}"
+                                               {{ "checked" if loop.first }}>
+                                        <label class="metodo-opcion" for="metodo-{{ m.id_metodo }}">
+                                            <i class="{{ icono }}"></i>
+                                            <span>
+                                                <strong>{{ m.nombre }}</strong>
+                                                <small>{{ ayuda }}</small>
+                                            </span>
+                                        </label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <div class="text-danger small mt-2" id="error-metodo"></div>
+                        </div>
+
+                        <div class="form-check mb-4">
+                            <input class="form-check-input" type="checkbox" id="pago-confirmo">
+                            <label class="form-check-label" for="pago-confirmo">
+                                Confirmo que los datos son correctos y autorizo el pago.
+                            </label>
+                            <div class="invalid-feedback">Debe confirmar el pago para continuar.</div>
+                        </div>
+
+                        <button type="submit" class="btn-rge w-100" id="btn-pagar" disabled>Pagar</button>
+                        <a href="{{ url('carrito') }}" class="enlace-seguir">Volver al carrito</a>
+                    </form>
+                </div>
+
+
+                {# ---------------- Resumen del pedido ---------------- #}
+                <div class="col-lg-4">
+                    <aside class="tarjeta-formulario">
+                        <h2 class="subtitulo-tarjeta">Tu pedido</h2>
+
+                        <div id="pago-items" class="mb-3"></div>
+
+                        <div class="resumen-linea">
+                            <span>Subtotal</span>
+                            <span id="pago-subtotal">$0.00</span>
+                        </div>
+                        <div class="resumen-linea">
+                            <span>IVA ({{ porcentaje_iva }}%)</span>
+                            <span id="pago-iva">$0.00</span>
+                        </div>
+                        <div class="resumen-linea resumen-total">
+                            <span>Total a pagar</span>
+                            <span id="pago-total">$0.00</span>
+                        </div>
+                    </aside>
+                </div>
+
+            </div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/pago.js') }}"></script>
+{% endblock %}

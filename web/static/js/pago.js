@@ -1,7 +1,8 @@
 // ============================================================
 // PAGO.JS
-// Solo en pago.html. Comprueba la sesion, arma el resumen,
-// valida el formulario y registra el pedido en la base.
+// Solo en pago.html. La sesion ya la reviso el servidor: sin
+// sesion no se llega a esta pagina. Aqui se arma el resumen,
+// se valida el formulario y se registra el pedido en la base.
 // ============================================================
 document.addEventListener("DOMContentLoaded", async function () {
 
@@ -11,18 +12,9 @@ document.addEventListener("DOMContentLoaded", async function () {
         return;
     }
 
-
-// ---------------- Comprobar que haya sesion ----------------
-// Sin sesion no se puede pagar: manda al login
-    const sesion = await rgeCargarSesion();
-
-    if (!sesion) {
-        rgeNotificar("Debes iniciar sesion para pagar", "aviso");
-        setTimeout(function () {
-            window.location.href = "login.html?destino=pago";
-        }, 1200);
-        return;
-    }
+    const campoEmail     = document.getElementById("pago-email");
+    const campoDireccion = document.getElementById("pago-direccion");
+    const botonPagar     = document.getElementById("btn-pagar");
 
 
 // ---------------- Comprobar que el carrito no este vacio ----------------
@@ -31,26 +23,9 @@ document.addEventListener("DOMContentLoaded", async function () {
     if (carrito.length === 0) {
         rgeNotificar("Tu carrito esta vacio", "aviso");
         setTimeout(function () {
-            window.location.href = "productos.html";
+            window.location.href = formulario.dataset.productos;
         }, 1200);
         return;
-    }
-
-    const campoNombre = document.getElementById("pago-nombre");
-    const campoEmail  = document.getElementById("pago-email");
-
-    campoNombre.value = sesion.nombre;
-    campoEmail.value  = sesion.email;
-
-
-// ---------------- Traer los metodos de pago de la base ----------------
-    let metodosPago = [];
-
-    try {
-        const datos = await rgeApi("/pedidos/metodos-pago");
-        metodosPago = datos.metodos;
-    } catch (error) {
-        rgeNotificar(error.mensaje, "aviso");
     }
 
     await pintarResumen(carrito);
@@ -65,23 +40,30 @@ document.addEventListener("DOMContentLoaded", async function () {
         await procesarPago();
     });
 
+    // Al marcar la casilla se quita el aviso rojo, sin esperar a enviar otra vez
+    document.getElementById("pago-confirmo").addEventListener("change", function () {
+        if (this.checked) {
+            this.classList.remove("is-invalid");
+        }
+    });
+
 
 // ---------------- Resumen del pedido ----------------
-// Los totales los calcula el servidor
+// Los totales los calcula el servidor. Si no puede (por ejemplo,
+// porque ya no hay stock), no se deja pagar.
     async function pintarResumen(items) {
         const contenedor = document.getElementById("pago-items");
         contenedor.textContent = "";
 
         items.forEach(function (item) {
             const fila = document.createElement("div");
-            fila.className = "pago-item";
+            fila.className = "resumen-linea";
 
             const nombre = document.createElement("span");
-            nombre.className = "pago-item-nombre";
-            nombre.textContent = item.nombre + "  x" + item.cantidad;
+            nombre.textContent = item.nombre + (item.talla ? " (" + item.talla + ")" : "") +
+                                 "  x" + item.cantidad;
 
             const precio = document.createElement("span");
-            precio.className = "pago-item-precio";
             precio.textContent = rgeFormatearPrecio(item.precio * item.cantidad);
 
             fila.appendChild(nombre);
@@ -95,39 +77,22 @@ document.addEventListener("DOMContentLoaded", async function () {
             totales = await rgeCalcularTotalesServidor(items);
         } catch (error) {
             rgeNotificar(error.mensaje, "aviso");
-            totales = rgeCalcularTotales(items);
+            botonPagar.disabled = true;
+            return;
         }
 
         document.getElementById("pago-subtotal").textContent = rgeFormatearPrecio(totales.subtotal);
         document.getElementById("pago-iva").textContent      = rgeFormatearPrecio(totales.iva);
         document.getElementById("pago-total").textContent    = rgeFormatearPrecio(totales.total);
-    }
-
-
-// ---------------- Quitar tildes para comparar ----------------
-// El HTML dice 'Tarjeta de credito' con tilde y la base sin tilde
-    function sinTildes(texto) {
-        return String(texto)
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .trim()
-            .toLowerCase();
+        botonPagar.disabled = false;
     }
 
 
 // ---------------- Saber que metodo eligio el usuario ----------------
+// Cada opcion ya trae el id_metodo de la base en su value
     function idMetodoSeleccionado() {
-        const marcado = document.querySelector('input[name="metodo"]:checked');
-
-        if (!marcado) {
-            return null;
-        }
-
-        const encontrado = metodosPago.find(function (metodo) {
-            return sinTildes(metodo.nombre) === sinTildes(marcado.value);
-        });
-
-        return encontrado ? encontrado.id_metodo : null;
+        const marcado = formulario.querySelector('input[name="metodo"]:checked');
+        return marcado ? parseInt(marcado.value, 10) : null;
     }
 
 
@@ -142,12 +107,11 @@ document.addEventListener("DOMContentLoaded", async function () {
             limpiarError(campoEmail);
         }
 
-        const direccion = document.getElementById("pago-direccion");
-        if (direccion.value.trim().length < 5) {
-            mostrarError(direccion, "Ingrese una dirección de entrega válida.");
+        if (campoDireccion.value.trim().length < 5) {
+            mostrarError(campoDireccion, "Ingrese una dirección de entrega válida.");
             valido = false;
         } else {
-            limpiarError(direccion);
+            limpiarError(campoDireccion);
         }
 
         const errorMetodo = document.getElementById("error-metodo");
@@ -159,11 +123,9 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
 
         const confirmo = document.getElementById("pago-confirmo");
+        confirmo.classList.toggle("is-invalid", !confirmo.checked);
         if (!confirmo.checked) {
-            mostrarErrorGrupo(confirmo, "Debe confirmar el pago para continuar.");
             valido = false;
-        } else {
-            limpiarErrorGrupo(confirmo);
         }
 
         return valido;
@@ -171,15 +133,11 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 // ---------------- Registrar el pedido ----------------
-// Manda los items con su id_producto_talla y guarda el codigo del pedido
+// Manda los items con su id_producto_talla y abre el comprobante
     async function procesarPago() {
-        const boton = formulario.querySelector('button[type="submit"]');
-        const textoOriginal = boton ? boton.textContent : "";
-
-        if (boton) {
-            boton.disabled = true;
-            boton.textContent = "Procesando pago...";
-        }
+        const textoOriginal = botonPagar.textContent;
+        botonPagar.disabled = true;
+        botonPagar.textContent = "Procesando pago...";
 
         const items = rgeLeerCarrito().map(function (item) {
             return {
@@ -194,25 +152,23 @@ document.addEventListener("DOMContentLoaded", async function () {
                     items: items,
                     email: campoEmail.value.trim(),
                     id_metodo_pago: idMetodoSeleccionado(),
-                    direccion: document.getElementById("pago-direccion").value.trim(),
+                    direccion: campoDireccion.value.trim(),
                     referencia: document.getElementById("pago-referencia").value.trim()
                 }
             });
 
-            localStorage.setItem(RGE_CLAVE_PEDIDO, respuesta.pedido.codigo_pedido);
             rgeVaciarCarrito();
-
             rgeNotificar("Pago confirmado. Generando tu recibo...", "exito");
 
+            // data-gracias es "/gracias/CODIGO/": se cambia CODIGO por el del pedido
+            const codigo = encodeURIComponent(respuesta.pedido.codigo_pedido);
             setTimeout(function () {
-                window.location.href = "gracias.html";
+                window.location.href = formulario.dataset.gracias.replace("CODIGO", codigo);
             }, 1000);
 
         } catch (error) {
-            if (boton) {
-                boton.disabled = false;
-                boton.textContent = textoOriginal;
-            }
+            botonPagar.disabled = false;
+            botonPagar.textContent = textoOriginal;
 
             if (error.codigo === "STOCK_INSUFICIENTE") {
                 rgeNotificar(error.mensaje, "aviso");
@@ -224,13 +180,18 @@ document.addEventListener("DOMContentLoaded", async function () {
             if (error.codigo === "SIN_SESION") {
                 rgeNotificar("Tu sesion expiro. Inicia sesion de nuevo.", "aviso");
                 setTimeout(function () {
-                    window.location.href = "login.html?destino=pago";
+                    window.location.href = formulario.dataset.login;
                 }, 1200);
                 return;
             }
 
             if (error.campo === "direccion" || error.campo === "id_ciudad") {
-                mostrarError(document.getElementById("pago-direccion"), error.mensaje);
+                mostrarError(campoDireccion, error.mensaje);
+                return;
+            }
+
+            if (error.campo === "email") {
+                mostrarError(campoEmail, error.mensaje);
                 return;
             }
 
@@ -240,42 +201,24 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 // ---------------- Mostrar y limpiar errores ----------------
+// Bootstrap pinta en rojo el campo con is-invalid y muestra el
+// texto del .invalid-feedback que esta justo debajo
     function mostrarError(elemento, mensaje) {
-        const grupo = elemento.parentElement;
-        const errorDisplay = grupo.querySelector(".error");
+        const aviso = elemento.parentElement.querySelector(".invalid-feedback");
 
-        if (errorDisplay) {
-            errorDisplay.textContent = mensaje;
+        if (aviso) {
+            aviso.textContent = mensaje;
         }
-        elemento.classList.add("error-input");
+        elemento.classList.add("is-invalid");
     }
 
     function limpiarError(elemento) {
-        const grupo = elemento.parentElement;
-        const errorDisplay = grupo.querySelector(".error");
+        const aviso = elemento.parentElement.querySelector(".invalid-feedback");
 
-        if (errorDisplay) {
-            errorDisplay.textContent = "";
+        if (aviso) {
+            aviso.textContent = "";
         }
-        elemento.classList.remove("error-input");
-    }
-
-    function mostrarErrorGrupo(elemento, mensaje) {
-        const grupo = elemento.closest(".form-group");
-        const errorDisplay = grupo ? grupo.querySelector(".error") : null;
-
-        if (errorDisplay) {
-            errorDisplay.textContent = mensaje;
-        }
-    }
-
-    function limpiarErrorGrupo(elemento) {
-        const grupo = elemento.closest(".form-group");
-        const errorDisplay = grupo ? grupo.querySelector(".error") : null;
-
-        if (errorDisplay) {
-            errorDisplay.textContent = "";
-        }
+        elemento.classList.remove("is-invalid");
     }
 
 });

@@ -614,6 +614,196 @@ textarea:focus-visible {
     margin-right: 6px;
 }
 
+/* ============================================================
+   COMPRA (fase 6D): carrito, pago y comprobante
+   ============================================================ */
+
+/* ---------------- El boton rojo tambien como enlace ---------------- */
+a.btn-rge {
+    display: inline-block;
+    text-decoration: none;
+}
+
+a.btn-rge:hover {
+    color: #ffffff;
+}
+
+/* Un enlace no se puede desactivar: se apaga con la clase disabled */
+a.btn-rge.disabled {
+    background: #777777;
+    pointer-events: none;
+}
+
+
+/* ---------------- Titulos y lineas del resumen ---------------- */
+.subtitulo-tarjeta {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 16px;
+}
+
+.resumen-linea {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    font-size: 15px;
+}
+
+.resumen-total {
+    border-top: 1px solid #dddddd;
+    margin-top: 6px;
+    padding-top: 12px;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.enlace-seguir {
+    display: block;
+    text-align: center;
+    margin-top: 16px;
+    color: var(--negro-suave);
+    font-size: 14px;
+}
+
+
+/* ---------------- Cada linea del carrito ---------------- */
+.carrito-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: #ffffff;
+    padding: 16px;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+}
+
+.carrito-item-imagen {
+    width: 90px;
+    height: 90px;
+    object-fit: contain;
+    background: #eeeeee;
+    padding: 6px;
+}
+
+.carrito-item-nombre {
+    font-size: 17px;
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+
+.carrito-item-categoria {
+    font-size: 13px;
+    color: #777777;
+    margin-bottom: 4px;
+}
+
+.carrito-item-precio {
+    font-weight: bold;
+    margin-bottom: 0;
+}
+
+.carrito-item-cantidad {
+    width: 40px;
+    line-height: 42px;
+    text-align: center;
+    font-weight: bold;
+}
+
+.btn-eliminar {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--rojo);
+    font-size: 13px;
+    text-decoration: underline;
+}
+
+
+/* ---------------- Opciones de metodo de pago ---------------- */
+/* El radio (btn-check) esta escondido: se ve su label como tarjeta */
+.metodo-opcion {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 100%;
+    padding: 14px 16px;
+    border: 2px solid #dddddd;
+    cursor: pointer;
+    transition: border-color var(--transicion);
+}
+
+.metodo-opcion i {
+    font-size: 22px;
+    width: 28px;
+    text-align: center;
+    color: var(--negro-suave);
+}
+
+.metodo-opcion span {
+    display: flex;
+    flex-direction: column;
+}
+
+.metodo-opcion small {
+    color: #777777;
+}
+
+.metodo-opcion:hover {
+    border-color: #999999;
+}
+
+.btn-check:checked + .metodo-opcion {
+    border-color: var(--rojo);
+}
+
+.btn-check:checked + .metodo-opcion i {
+    color: var(--rojo);
+}
+
+.btn-check:focus-visible + .metodo-opcion {
+    outline: 3px solid var(--rojo);
+    outline-offset: 2px;
+}
+
+.form-check-input:checked {
+    background-color: var(--rojo);
+    border-color: var(--rojo);
+}
+
+
+/* ---------------- Comprobante ---------------- */
+.gracias-icono {
+    font-size: 56px;
+    color: var(--exito);
+    margin-bottom: 16px;
+}
+
+.codigo-pedido {
+    display: inline-flex;
+    flex-direction: column;
+    background: var(--gris-fondo);
+    border-left: 4px solid var(--rojo);
+    padding: 12px 28px;
+    margin: 12px 0 24px;
+}
+
+.codigo-pedido span {
+    font-size: 12px;
+    color: #777777;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.codigo-pedido strong {
+    font-size: 24px;
+    letter-spacing: 1px;
+}
+
+.datos-pedido dt {
+    color: #777777;
+    font-weight: normal;
+}
+
 
 
 /* ---------------- Celular ---------------- */

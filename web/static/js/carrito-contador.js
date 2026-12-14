@@ -6,10 +6,9 @@
 // ============================================================
 // ---------------- Constantes del sistema ----------------
 // RGE_API es la direccion base de la API. Todo cuelga de /api
+// El IVA ya no esta aqui: los totales siempre los calcula el servidor
 const RGE_CLAVE_CARRITO = "rge_carrito";
-const RGE_CLAVE_PEDIDO  = "rge_ultimo_pedido";
 const RGE_API = "/api";
-const RGE_IVA = 0.15;
 
 let rgeSesionActual = null;
 let rgeCatalogoCache = null;
@@ -258,25 +257,11 @@ function rgeIniciarSalir() {
     });
 }
 
-
 // ---------------- Formato de precios y totales ----------------
-// rgeCalcularTotales es un respaldo; lo normal es pedirlos al servidor
+// Subtotal, IVA y total los calcula siempre el servidor, con la
+// misma tasa que usa el cobro (fn_tasa_iva en la base)
 function rgeFormatearPrecio(valor) {
     return "$" + Number(valor).toFixed(2);
-}
-
-function rgeCalcularTotales(carrito) {
-    const subtotal = carrito.reduce(function (suma, item) {
-        return suma + (item.precio * item.cantidad);
-    }, 0);
-
-    const iva = subtotal * RGE_IVA;
-
-    return {
-        subtotal: subtotal,
-        iva: iva,
-        total: subtotal + iva
-    };
 }
 
 async function rgeCalcularTotalesServidor(carrito) {
