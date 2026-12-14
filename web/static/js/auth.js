@@ -2,8 +2,9 @@
 // AUTH.JS
 // Se carga en login.html y registro.html.
 // Valida los campos en el navegador y luego llama a la API.
+// Las ciudades y el destino ya vienen en el HTML desde el servidor.
 // ============================================================
-document.addEventListener("DOMContentLoaded", async function () {
+document.addEventListener("DOMContentLoaded", function () {
 
 
 // ---------------- Detectar en que pagina estamos ----------------
@@ -18,31 +19,8 @@ document.addEventListener("DOMContentLoaded", async function () {
     const cedulaRegex = /^[0-9]{10}$/;
 
 
-// ---------------- Destino despues de iniciar sesion ----------------
-// Si venia del carrito, la URL trae ?destino=pago y vuelve alli
-    const parametros = new URLSearchParams(window.location.search);
-    const vieneDelCarrito = parametros.get("destino") === "pago";
-    const destino = vieneDelCarrito ? "pago.html" : "productos.html";
-    const sufijo  = vieneDelCarrito ? "?destino=pago" : "";
-
-    const enlaceCruzado = document.getElementById("enlace-cruzado");
-    if (enlaceCruzado) {
-        enlaceCruzado.href = enlaceCruzado.getAttribute("data-destino") + sufijo;
-    }
-
-    const avisoCheckout = document.getElementById("aviso-checkout");
-    if (vieneDelCarrito && avisoCheckout) {
-        avisoCheckout.classList.remove("oculto");
-    }
-
-    const selectCiudad = document.getElementById("reg-ciudad");
-    if (selectCiudad) {
-        await cargarCiudades(selectCiudad);
-    }
-
-
 // ---------------- Iniciar sesion ----------------
-// Si el rol es administrador lo manda al panel; si no, al destino
+// El administrador va al panel; el cliente, a donde dice data-destino
     if (formLogin) {
         formLogin.addEventListener("submit", async function (evento) {
             evento.preventDefault();
@@ -85,12 +63,12 @@ document.addEventListener("DOMContentLoaded", async function () {
 
                 setTimeout(function () {
                     window.location.href = datos.usuario.rol === "administrador"
-                        ? "admin.html"
-                        : destino;
+                        ? formLogin.dataset.panel
+                        : formLogin.dataset.destino;
                 }, 900);
 
             } catch (error) {
-                desbloquear(boton, "Iniciar sesión");
+                desbloquear(boton);
 
                 if (error.codigo === "CREDENCIALES_INVALIDAS") {
                     mostrarError(password, "El correo o la contraseña no son correctos.");
@@ -181,40 +159,14 @@ document.addEventListener("DOMContentLoaded", async function () {
                 rgeNotificar("Cuenta creada. Bienvenido, " + datos.usuario.nombres, "exito");
 
                 setTimeout(function () {
-                    window.location.href = destino;
+                    window.location.href = formRegistro.dataset.destino;
                 }, 900);
 
             } catch (error) {
-                desbloquear(boton, "Crear cuenta");
+                desbloquear(boton);
                 mostrarErrorPorCampo(error);
             }
         });
-    }
-
-
-// ---------------- Llenar el menu de ciudades ----------------
-// Las 30 ciudades vienen de la base, no estan escritas en el HTML
-    async function cargarCiudades(select) {
-        try {
-            const datos = await rgeApi("/ciudades");
-
-            select.textContent = "";
-
-            const inicial = document.createElement("option");
-            inicial.value = "";
-            inicial.textContent = "Seleccione una ciudad";
-            select.appendChild(inicial);
-
-            datos.ciudades.forEach(function (ciudad) {
-                const opcion = document.createElement("option");
-                opcion.value = ciudad.id_ciudad;
-                opcion.textContent = ciudad.nombre + " (" + ciudad.provincia + ")";
-                select.appendChild(opcion);
-            });
-
-        } catch (error) {
-            rgeNotificar(error.mensaje, "aviso");
-        }
     }
 
 
@@ -237,6 +189,12 @@ document.addEventListener("DOMContentLoaded", async function () {
             return;
         }
 
+        // La base rechaza una cedula repetida con 409 DUPLICADO y su propio mensaje
+        if (error.codigo === "DUPLICADO" && error.mensaje.toLowerCase().includes("cedula")) {
+            mostrarError(document.getElementById("reg-cedula"), error.mensaje);
+            return;
+        }
+
         const destinoCampo = mapa[error.campo];
 
         if (destinoCampo) {
@@ -250,45 +208,36 @@ document.addEventListener("DOMContentLoaded", async function () {
 // ---------------- Bloquear el boton mientras se envia ----------------
 // Evita que el usuario mande el formulario dos veces
     function bloquear(boton, texto) {
-        if (boton) {
-            boton.disabled = true;
-            boton.dataset.textoOriginal = boton.textContent;
-            boton.textContent = texto;
-        }
+        boton.disabled = true;
+        boton.dataset.textoOriginal = boton.textContent;
+        boton.textContent = texto;
     }
 
-    function desbloquear(boton, texto) {
-        if (boton) {
-            boton.disabled = false;
-            boton.textContent = boton.dataset.textoOriginal || texto;
-        }
+    function desbloquear(boton) {
+        boton.disabled = false;
+        boton.textContent = boton.dataset.textoOriginal;
     }
 
 
 // ---------------- Mostrar y limpiar errores ----------------
+// Bootstrap pinta en rojo el campo con is-invalid y muestra el
+// texto del .invalid-feedback que esta justo debajo
     function mostrarError(elemento, mensaje) {
-        if (!elemento) {
-            rgeNotificar(mensaje, "aviso");
-            return;
-        }
+        const aviso = elemento.parentElement.querySelector(".invalid-feedback");
 
-        const grupo = elemento.parentElement;
-        const errorDisplay = grupo.querySelector(".error");
-
-        if (errorDisplay) {
-            errorDisplay.textContent = mensaje;
+        if (aviso) {
+            aviso.textContent = mensaje;
         }
-        elemento.classList.add("error-input");
+        elemento.classList.add("is-invalid");
     }
 
     function limpiarError(elemento) {
-        const grupo = elemento.parentElement;
-        const errorDisplay = grupo.querySelector(".error");
+        const aviso = elemento.parentElement.querySelector(".invalid-feedback");
 
-        if (errorDisplay) {
-            errorDisplay.textContent = "";
+        if (aviso) {
+            aviso.textContent = "";
         }
-        elemento.classList.remove("error-input");
+        elemento.classList.remove("is-invalid");
     }
 
 });

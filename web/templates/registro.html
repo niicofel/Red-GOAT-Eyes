@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{#- ============================================================
+    REGISTRO.HTML
+    Formulario para crear una cuenta de cliente. Antes: pages/registro.html
+    Las ciudades llegan desde la base (antes las pedia el JavaScript).
+    ============================================================ #}
+
+{% block titulo %}Crear cuenta | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-lg-7">
+
+                    {% if viene_del_carrito %}
+                        <div class="aviso-checkout mb-4">
+                            <i class="fa-solid fa-circle-info"></i>
+                            Necesitas una cuenta para continuar con tu compra.
+                        </div>
+                    {% endif %}
+
+                    <div class="tarjeta-formulario">
+                        <h1 class="titulo-seccion mb-4">Crear cuenta</h1>
+
+                        <form id="registroForm" novalidate
+                              data-destino="{{ url('pago') if viene_del_carrito else url('productos') }}">
+
+                            {# row g-3: dos campos por fila en escritorio, uno en el celular #}
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="reg-nombres" class="form-label">Nombres</label>
+                                    <input type="text" class="form-control" id="reg-nombres" name="nombres"
+                                           autocomplete="given-name" required>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="reg-apellidos" class="form-label">Apellidos</label>
+                                    <input type="text" class="form-control" id="reg-apellidos" name="apellidos"
+                                           autocomplete="family-name" required>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="reg-cedula" class="form-label">Cédula</label>
+                                    <input type="text" class="form-control" id="reg-cedula" name="cedula"
+                                           inputmode="numeric" maxlength="10" required>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="reg-telefono" class="form-label">Teléfono <span class="text-secondary">(opcional)</span></label>
+                                    <input type="text" class="form-control" id="reg-telefono" name="telefono"
+                                           inputmode="tel" autocomplete="tel">
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="reg-email" class="form-label">Correo</label>
+                                    <input type="email" class="form-control" id="reg-email" name="email"
+                                           autocomplete="email" required>
+                                    <div class="invalid-feedback"></div>
+                                    <div class="form-text">Aquí recibirás el recibo de tus compras.</div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="reg-ciudad" class="form-label">Ciudad</label>
+                                    <select class="form-select" id="reg-ciudad" name="id_ciudad" required>
+                                        <option value="">Seleccione una ciudad</option>
+                                        {% for c in ciudades %}
+                                            <option value="{{ c.id_ciudad }}">{{ c.nombre }} ({{ c.provincia }})</option>
+                                        {% endfor %}
+                                    </select>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="reg-password" class="form-label">Contraseña</label>
+                                    <input type="password" class="form-control" id="reg-password" name="password"
+                                           autocomplete="new-password" minlength="8" required>
+                                    <div class="invalid-feedback"></div>
+                                    <div class="form-text">Mínimo 8 caracteres.</div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn-rge w-100 mt-4">Registrarme</button>
+                        </form>
+
+                        <p class="text-center mt-4 mb-0">
+                            ¿Ya tienes cuenta?
+                            <a href="{{ url('login') }}{{ '?destino=pago' if viene_del_carrito }}">Iniciar sesión</a>
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/auth.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{#- ============================================================
+    LOGIN.HTML
+    Formulario de inicio de sesion. Antes: pages/login.html
+    auth.js valida los campos y llama a /api/auth/login.
+    ============================================================ #}
+
+{% block titulo %}Iniciar sesión | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-md-8 col-lg-5">
+
+                    {# Aparece si llega desde el carrito (?destino=pago) #}
+                    {% if viene_del_carrito %}
+                        <div class="aviso-checkout mb-4">
+                            <i class="fa-solid fa-circle-info"></i>
+                            Necesitas una cuenta para continuar con tu compra.
+                        </div>
+                    {% endif %}
+
+                    <div class="tarjeta-formulario">
+                        <h1 class="titulo-seccion mb-4">Iniciar sesión</h1>
+
+                        {# novalidate: los mensajes los pone auth.js, no el navegador #}
+                        {# data-destino y data-panel dicen a donde ir despues de entrar #}
+                        <form id="loginForm" novalidate
+                              data-destino="{{ url('pago') if viene_del_carrito else url('productos') }}"
+                              data-panel="{{ url('panel') }}">
+
+                            <div class="mb-3">
+                                <label for="login-email" class="form-label">Correo</label>
+                                <input type="email" class="form-control" id="login-email" name="email"
+                                       autocomplete="email" required>
+                                <div class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="login-password" class="form-label">Contraseña</label>
+                                <input type="password" class="form-control" id="login-password" name="password"
+                                       autocomplete="current-password" required>
+                                <div class="invalid-feedback"></div>
+                            </div>
+
+                            <button type="submit" class="btn-rge w-100">Entrar</button>
+                        </form>
+
+                        <p class="text-center mt-4 mb-0">
+                            ¿No tienes cuenta?
+                            <a href="{{ url('registro') }}{{ '?destino=pago' if viene_del_carrito }}">Crear cuenta</a>
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/auth.js') }}"></script>
+{% endblock %}

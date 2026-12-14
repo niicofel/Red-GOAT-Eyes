@@ -548,6 +548,72 @@ textarea:focus-visible {
     background: #777777;
 }
 
+/* ============================================================
+   CUENTAS (fase 6C): login, registro y formularios en general
+   ============================================================ */
+
+/* ---------------- Fondo gris de las paginas con formulario ---------------- */
+.seccion-gris {
+    background: var(--gris-fondo);
+    padding: 60px 0;
+}
+
+.tarjeta-formulario {
+    background: #ffffff;
+    padding: 40px;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.08);
+}
+
+
+/* ---------------- Campos de Bootstrap con el rojo de la marca ---------------- */
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--rojo);
+    box-shadow: 0 0 0 0.2rem rgba(192, 0, 0, 0.15);
+}
+
+.form-label {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+
+/* ---------------- Boton principal rojo ---------------- */
+.btn-rge {
+    padding: 12px 20px;
+    background: var(--rojo);
+    color: #ffffff;
+    border: none;
+    font-weight: bold;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    transition: background-color var(--transicion);
+}
+
+.btn-rge:hover {
+    background: var(--rojo-oscuro);
+}
+
+.btn-rge:disabled {
+    background: #777777;
+    cursor: not-allowed;
+}
+
+
+/* ---------------- Aviso cuando llega desde el carrito ---------------- */
+.aviso-checkout {
+    background: #ffffff;
+    border-left: 4px solid var(--rojo);
+    padding: 14px 18px;
+    font-size: 14px;
+}
+
+.aviso-checkout i {
+    color: var(--rojo);
+    margin-right: 6px;
+}
+
 
 
 /* ---------------- Celular ---------------- */

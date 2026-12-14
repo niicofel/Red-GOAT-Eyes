@@ -4,12 +4,14 @@
 # Los datos que cambian (carrito, pago, panel) los sigue pidiendo
 # el JavaScript a la API; las paginas solo dan la estructura.
 # ============================================================
+from api.sesion import usuario_actual
 from django.http import Http404
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET
-from nucleo.services import ProductoService
+from nucleo.services import AuthService, ProductoService
 
 _productos = ProductoService()
+_auth = AuthService()
 
 
 # ---------------- Portada ----------------
@@ -40,6 +42,40 @@ def catalogo(request, slug=None):
     return render(request, "catalogo.html", {
         "categoria": categoria,
         "productos": _productos.catalogo(slug),
+    })
+
+
+# ---------------- Login y registro ----------------
+# Si viene del carrito, la URL trae ?destino=pago: se muestra un aviso
+# y despues de entrar vuelve al pago. Si ya tiene sesion, no tiene
+# sentido mostrarle el formulario: se le manda a donde iba.
+def _viene_del_carrito(request):
+    return request.GET.get("destino") == "pago"
+
+
+def _a_donde_va(request):
+    if usuario_actual(request)["rol"] == "administrador":
+        return redirect("panel")
+    return redirect("pago" if _viene_del_carrito(request) else "productos")
+
+
+@require_GET
+def login(request):
+    if usuario_actual(request):
+        return _a_donde_va(request)
+    return render(request, "login.html", {
+        "viene_del_carrito": _viene_del_carrito(request),
+    })
+
+
+# Las ciudades salen de la base y se escriben directo en el <select>
+@require_GET
+def registro(request):
+    if usuario_actual(request):
+        return _a_donde_va(request)
+    return render(request, "registro.html", {
+        "viene_del_carrito": _viene_del_carrito(request),
+        "ciudades": _auth.obtener_ciudades(),
     })
 
 

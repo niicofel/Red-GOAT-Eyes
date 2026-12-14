@@ -23,7 +23,7 @@ django.setup()
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.test import Client
-from nucleo.services import ProductoService
+from nucleo.services import AuthService, ProductoService
 from tienda import views
 
 TOTAL = 0
@@ -223,6 +223,47 @@ def probar_catalogo():
     comprobar("Un nombre con HTML se muestra escapado",
               "<b>Prueba</b>" not in pagina and "&lt;b&gt;Prueba&lt;/b&gt;" in pagina)
 
+# ---------------- 6C: login y registro ----------------
+def probar_cuentas():
+    titulo("CUENTAS: login y registro")
+    navegador = Client(HTTP_HOST="localhost")
+
+    login = html(navegador, "/login/")
+    comprobar("/login/ trae el formulario y carga auth.js",
+              'id="loginForm"' in login and "/static/js/auth.js" in login)
+    comprobar("Despues de entrar va al catalogo, o al panel si es administrador",
+              'data-destino="/productos/"' in login and 'data-panel="/panel/"' in login)
+    comprobar("Sin ?destino=pago no aparece el aviso del carrito", "aviso-checkout" not in login)
+
+    desde_carrito = html(navegador, "/login/?destino=pago")
+    comprobar("Con ?destino=pago: aviso, vuelta al pago y enlace a registro que lo conserva",
+              "aviso-checkout" in desde_carrito and 'data-destino="/pago/"' in desde_carrito
+              and 'href="/registro/?destino=pago"' in desde_carrito)
+
+    registro = html(navegador, "/registro/")
+    ciudades = AuthService().obtener_ciudades()
+    opciones = re.findall(r'<option value="(\d+)">', registro)
+    comprobar(f"El registro trae las {len(ciudades)} ciudades de la base en el select",
+              len(opciones) == len(ciudades) == 30)
+    comprobar("La primera opcion obliga a elegir una ciudad",
+              '<option value="">Seleccione una ciudad</option>' in registro)
+    with open(finders.find("js/auth.js"), encoding="utf-8") as archivo:
+        comprobar("auth.js ya no pide las ciudades a la API", "/ciudades" not in archivo.read())
+
+    cliente = navegador_con_sesion(id_usuario=10, email="ana@example.com", rol="cliente",
+                                   nombre="Ana Lopez", nivel_acceso=0)
+    respuesta = cliente.get("/login/")
+    comprobar("Un cliente con sesion que abre /login/ va directo al catalogo",
+              respuesta.status_code == 302 and respuesta["Location"] == "/productos/")
+    respuesta = cliente.get("/registro/?destino=pago")
+    comprobar("Y si venia del carrito, va directo al pago",
+              respuesta.status_code == 302 and respuesta["Location"] == "/pago/")
+    admin = navegador_con_sesion(id_usuario=1, email="admin@example.com", rol="administrador",
+                                 nombre="Felipe Campos", nivel_acceso=3)
+    respuesta = admin.get("/login/")
+    comprobar("Un administrador con sesion que abre /login/ va al panel",
+              respuesta.status_code == 302 and respuesta["Location"] == "/panel/")
+
 def main():
     print()
     print("#" * 66)
@@ -233,6 +274,7 @@ def main():
     probar_csrf()
     probar_menu_usuario()
     probar_catalogo()
+    probar_cuentas()
 
     print()
     print("=" * 66)
