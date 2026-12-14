@@ -97,6 +97,8 @@ class PedidoService:
                     "cantidad": validar_cantidad(i.get("cantidad"))}
                    for i in items]
 
+        self.calcular_totales(limpios)
+
         # Todo o nada: direccion nueva, pedido y paso a Pagado en una sola transaccion.
         # Si algo falla, PostgreSQL deshace todo y el stock queda como estaba.
         with transaction.atomic():

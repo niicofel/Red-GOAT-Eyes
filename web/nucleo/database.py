@@ -16,28 +16,53 @@ log = logging.getLogger(__name__)
 
 
 # ---------------- Error propio de base de datos ----------------
+# El codigo cambia segun el tipo de error (DUPLICADO, REGLA_NEGOCIO...);
+# solo un fallo real de la base se queda con ERROR_BASE_DATOS (500)
 class ErrorBaseDatos(ErrorRedGoatEyes):
 
-    def __init__(self, mensaje, original=None):
-        super().__init__(mensaje, "ERROR_BASE_DATOS")
+    def __init__(self, mensaje, original=None, codigo="ERROR_BASE_DATOS"):
+        super().__init__(mensaje, codigo)
         self.original = original
 
 
 # ---------------- Traducir errores de PostgreSQL ----------------
+# Cada tipo de error de PostgreSQL pasa a un codigo propio, que
+# api/errores.py convierte en 409, 400 o 404 en vez de 500.
+#   tipo de error de PostgreSQL          codigo propio          mensaje si NO viene de un RAISE
+REGLAS = (
+    (psycopg.errors.UniqueViolation,     "DUPLICADO",           "Ya existe un registro con esos datos"),
+    (psycopg.errors.ForeignKeyViolation, "REFERENCIA_INVALIDA", "El registro referenciado no existe"),
+    (psycopg.errors.CheckViolation,      "REGLA_NEGOCIO",       "Los datos no cumplen las reglas de la tienda"),
+    (psycopg.errors.RaiseException,      "REGLA_NEGOCIO",       "Los datos no cumplen las reglas de la tienda"),
+    (psycopg.errors.NoDataFound,         "NO_ENCONTRADO",       "No se encontro el registro"),
+)
+
+
 # Django envuelve el error de psycopg; el original queda en __cause__
 def _traducir(error):
     original = error.__cause__ or error
-    if isinstance(original, psycopg.errors.UniqueViolation):
-        return ErrorBaseDatos("Ya existe un registro con esos datos", original)
-    if isinstance(original, psycopg.errors.ForeignKeyViolation):
-        return ErrorBaseDatos("El registro referenciado no existe", original)
-    if isinstance(original, (psycopg.errors.CheckViolation, psycopg.errors.RaiseException)):
-        return ErrorBaseDatos(_mensaje_limpio(original), original)
+    de_un_raise = _viene_de_un_raise(original)
+
+    for tipo, codigo, generico in REGLAS:
+        if isinstance(original, tipo):
+            mensaje = _mensaje_limpio(original) if de_un_raise else generico
+            return ErrorBaseDatos(mensaje, original, codigo)
+
     if isinstance(original, psycopg.errors.InsufficientPrivilege):
+        if de_un_raise:  # p. ej. un administrador sin nivel para reponer stock
+            return ErrorBaseDatos(_mensaje_limpio(original), original, "PERMISO_DENEGADO")
         return ErrorBaseDatos("La aplicacion no tiene permisos para esta operacion", original)
     if isinstance(original, psycopg.OperationalError):
         return ErrorBaseDatos("No se pudo conectar con la base de datos", original)
     return ErrorBaseDatos("Error inesperado en la base de datos", original)
+
+
+# Los RAISE EXCEPTION de tus scripts SQL traen un mensaje en espanol pensado
+# para el usuario; los errores propios de PostgreSQL traen texto tecnico.
+# PostgreSQL dice de donde salio el error en diag.source_function.
+def _viene_de_un_raise(original):
+    diag = getattr(original, "diag", None)
+    return diag is not None and diag.source_function == "exec_stmt_raise"
 
 
 def _mensaje_limpio(error):
@@ -63,8 +88,10 @@ def _correr(alias, sql, parametros, devolver):
                 return filas[0] if filas else None
             return cursor.rowcount
     except ErrorDjango as error:
-        log.error("Fallo en la base (%s): %s", alias, error)
-        raise _traducir(error) from error
+        traducido = _traducir(error)
+        if traducido.codigo == "ERROR_BASE_DATOS":  # las reglas de negocio no son fallos
+            log.error("Fallo en la base (%s): %s", alias, error)
+        raise traducido from error
 
 
 # ---------------- Consultas con rge_flask ----------------

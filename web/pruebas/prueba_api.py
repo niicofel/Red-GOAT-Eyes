@@ -20,14 +20,14 @@ import django
 
 django.setup()
 
-from api.errores import ErroresApiMiddleware
+from api.errores import CODIGOS_HTTP, ErroresApiMiddleware
 from api.respuestas import leer_json, parametro_entero
 from api.sesion import requiere_admin, requiere_sesion
 from api.vistas import contacto, pedidos
 from django.db import transaction
 from django.http import JsonResponse
 from django.test import Client, RequestFactory
-from nucleo.database import ErrorBaseDatos, consultar_valor
+from nucleo.database import ErrorBaseDatos, consultar_valor, ejecutar
 from nucleo.utils.excepciones import (
     CarritoVacio,
     CredencialesInvalidas,
@@ -467,8 +467,15 @@ def probar_compra():
                   respuesta.status_code == 400 and respuesta.json()["error"] == "CARRITO_VACIO")
         respuesta = enviar("/api/pedidos",
                            {**compra, "items": [{"id_producto_talla": id_talla, "cantidad": 999}]})
-        comprobar("Comprar mas de lo que hay: se rechaza y no se crea otro pedido",
-                  respuesta.status_code >= 400
+        comprobar("Comprar mas de lo que hay: 409 STOCK_INSUFICIENTE (lo que espera pago.js)",
+                  respuesta.status_code == 409
+                  and respuesta.json()["error"] == "STOCK_INSUFICIENTE")
+        comprobar("Ese intento no crea otro pedido",
+                  navegador.get("/api/pedidos/mios").json()["total"] == 1)
+        dos_lineas = [{"id_producto_talla": id_talla, "cantidad": 10}] * 2
+        respuesta = enviar("/api/pedidos", {**compra, "items": dos_lineas})
+        comprobar("Dos lineas de 10 con solo 18 en stock: la base las frena con 409",
+                  respuesta.status_code == 409
                   and navegador.get("/api/pedidos/mios").json()["total"] == 1)
 
         datos = navegador.get("/api/pedidos/mios").json()
@@ -498,6 +505,62 @@ def probar_compra():
 
     logging.disable(logging.NOTSET)
 
+# ---------------- Errores de PostgreSQL con su codigo HTTP ----------------
+# En PostgreSQL, un error deja la transaccion inutilizable hasta deshacerlo.
+# Por eso cada error se provoca dentro de un SAVEPOINT (transaction.atomic):
+# al fallar, solo se deshace ese pedazo y la prueba puede seguir.
+def provocar(sql):
+    try:
+        with transaction.atomic():
+            ejecutar(sql)
+    except ErrorBaseDatos as error:
+        return error
+    return None
+
+
+def probar_errores_postgresql():
+    titulo("ERRORES DE POSTGRESQL: codigo correcto y mensaje en espanol")
+    logging.disable(logging.CRITICAL)  # todos estos errores son a proposito
+
+    casos = [
+        ("RAISE de una regla de negocio", "REGLA_NEGOCIO", 409, "Regla de prueba",
+         "DO $$ BEGIN RAISE EXCEPTION 'Regla de prueba'; END $$"),
+        ("RAISE ... unique_violation", "DUPLICADO", 409, "Cedula repetida de prueba",
+         "DO $$ BEGIN RAISE EXCEPTION 'Cedula repetida de prueba' "
+         "USING ERRCODE = 'unique_violation'; END $$"),
+        ("RAISE ... no_data_found", "NO_ENCONTRADO", 404, "No existe el pedido de prueba",
+         "DO $$ BEGIN RAISE EXCEPTION 'No existe el pedido de prueba' "
+         "USING ERRCODE = 'no_data_found'; END $$"),
+        ("RAISE ... insufficient_privilege", "PERMISO_DENEGADO", 403, "Nivel insuficiente de prueba",
+         "DO $$ BEGIN RAISE EXCEPTION 'Nivel insuficiente de prueba' "
+         "USING ERRCODE = 'insufficient_privilege'; END $$"),
+        ("Clave foranea real (cliente inexistente)", "REFERENCIA_INVALIDA", 400,
+         "El registro referenciado no existe",
+         "INSERT INTO direccion_envio (id_cliente, id_ciudad, calle_principal) "
+         "VALUES (999999, 1, 'Calle de prueba')"),
+        ("Permiso real que falta (rge_flask no lee mensajes)", "ERROR_BASE_DATOS", 500,
+         "La aplicacion no tiene permisos para esta operacion",
+         "SELECT * FROM mensaje_contacto"),
+    ]
+    for nombre, codigo, estado, mensaje, sql in casos:
+        error = provocar(sql)
+        comprobar(f"{nombre}: {codigo} -> {estado}",
+                  error is not None and error.codigo == codigo
+                  and CODIGOS_HTTP[error.codigo] == estado and error.mensaje == mensaje)
+
+    # Registrar una cedula que ya existe: el RAISE del procedimiento llega con su mensaje
+    navegador, enviar = abrir_navegador()
+    with transaction.atomic():
+        respuesta = enviar("/api/auth/registro", {
+            "email": "cedula.repetida@example.com", "password": "clave-segura-123",
+            "nombres": "Cedula", "apellidos": "Repetida", "cedula": "1712345675",
+            "telefono": "0991234567", "id_ciudad": 1})
+        transaction.set_rollback(True)  # deshace el error de la base solo hasta aqui
+    comprobar("Cedula repetida al registrarse: 409 DUPLICADO con el mensaje del procedimiento",
+              respuesta.status_code == 409 and respuesta.json()["error"] == "DUPLICADO"
+              and "cedula" in respuesta.json()["mensaje"])
+    logging.disable(logging.NOTSET)
+
 def main():
     print()
     print("#" * 66)
@@ -514,6 +577,7 @@ def main():
         probar_decoradores()
         probar_cuentas()
         probar_compra()
+        probar_errores_postgresql()
         transaction.set_rollback(True)
 
     print()
