@@ -94,7 +94,10 @@ TIME_ZONE = "America/Guayaquil"
 USE_I18N = True
 USE_TZ = False
 
+# ---------------- Archivos estaticos (CSS, JS, imagenes) ----------------
+# Viven en web/static/. Con DEBUG=True, runserver los sirve solo.
 STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
 
 
 

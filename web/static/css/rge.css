@@ -1,0 +1,276 @@
+/* ============================================================
+   RGE.CSS
+   Los colores y detalles de la marca, encima de Bootstrap.
+   Bootstrap pone la rejilla, el menu y los componentes; aqui
+   solo va lo que hace que se vea como Red Goat Eyes.
+   ============================================================ */
+
+/* ---------------- Colores y fuentes de la marca ---------------- */
+:root {
+    --rojo: #c00000;
+    --rojo-oscuro: #900000;
+    --negro: #0a0a0a;
+    --negro-suave: #111111;
+    --negro-benefits: #0c0c0c;
+    --gris-barra: #f5f5f5;
+    --gris-fondo: #f4f4f4;
+    --gris-claro: #cccccc;
+    --exito: #2e7d32;
+    --sombra-fuerte: 0 10px 25px rgba(0, 0, 0, 0.2);
+    --transicion: 0.3s ease;
+
+    /* Bootstrap usa estas variables: asi sus enlaces salen rojos */
+    --bs-font-sans-serif: Arial, Helvetica, sans-serif;
+    --bs-body-color: var(--negro-suave);
+    --bs-link-color: var(--rojo);
+    --bs-link-color-rgb: 192, 0, 0;
+    --bs-link-hover-color: var(--rojo-oscuro);
+    --bs-link-hover-color-rgb: 144, 0, 0;
+}
+
+
+/* ---------------- Contorno al navegar con teclado ---------------- */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 3px solid var(--rojo);
+    outline-offset: 2px;
+}
+
+
+/* ---------------- Barra superior de ubicacion ---------------- */
+.top-bar {
+    background-color: var(--gris-barra);
+    padding: 8px 0;
+    font-size: 14px;
+}
+
+
+/* ---------------- Barra de navegacion ---------------- */
+.rge-navbar {
+    padding-top: 15px;
+    padding-bottom: 15px;
+}
+
+.rge-logo {
+    width: 180px;
+    height: auto;
+}
+
+.rge-navbar .nav-link {
+    color: var(--negro-suave);
+    font-weight: 600;
+    font-size: 15px;
+    transition: color var(--transicion);
+}
+
+.rge-navbar .nav-link:hover,
+.rge-navbar .nav-link.active,
+.rge-navbar .nav-link.show {
+    color: var(--rojo);
+}
+
+.dropdown-item:active {
+    background-color: var(--rojo);
+}
+
+.rol-admin {
+    color: var(--rojo);
+    font-weight: 600;
+}
+
+
+/* ---------------- Iconos de carrito y usuario ---------------- */
+.icono-nav {
+    font-size: 18px;
+    color: var(--negro-suave);
+    text-decoration: none;
+    transition: color var(--transicion);
+}
+
+.icono-nav:hover,
+.icono-nav.sesion-activa {
+    color: var(--rojo);
+}
+
+/* El icono del usuario es un boton de Bootstrap: se le cambian sus colores */
+.btn.icono-nav {
+    --bs-btn-color: var(--negro-suave);
+    --bs-btn-hover-color: var(--rojo);
+    --bs-btn-active-color: var(--rojo);
+}
+
+.btn.icono-nav.sesion-activa {
+    --bs-btn-color: var(--rojo);
+}
+
+.icono-carrito {
+    position: relative;
+}
+
+
+/* ---------------- Contador del carrito ---------------- */
+/* El numerito rojo. El JavaScript lo esconde cuando el carrito esta vacio */
+.cart-count {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    background: var(--rojo);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: bold;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+}
+
+
+/* ---------------- Banner principal de la portada ---------------- */
+.hero {
+    position: relative;
+    min-height: 80vh;
+    background-image: url("../img/banners/banner2.jpg");
+    background-size: cover;
+    background-position: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: #ffffff;
+}
+
+.hero-overlay {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.hero-content {
+    position: relative;
+    max-width: 800px;
+    padding: 20px;
+}
+
+.hero h1 {
+    font-size: 40px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    margin-bottom: 20px;
+}
+
+.hero p {
+    font-size: 20px;
+    line-height: 1.6;
+    margin-bottom: 30px;
+}
+
+
+/* ---------------- Enlaces de Instagram ---------------- */
+.social-icons {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+}
+
+.social-icons a {
+    font-size: 40px;
+    color: #ffffff;
+    transition: color var(--transicion);
+}
+
+.social-icons a:hover {
+    color: var(--rojo);
+}
+
+
+/* ---------------- Franja de beneficios ---------------- */
+.benefits {
+    background-color: var(--negro-benefits);
+    color: #ffffff;
+    padding: 40px 0;
+}
+
+.benefit i {
+    font-size: 28px;
+    margin-bottom: 10px;
+    display: block;
+}
+
+.benefit h3 {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.benefit p {
+    font-size: 14px;
+    color: var(--gris-claro);
+    margin-bottom: 0;
+}
+
+
+/* ---------------- Pie de pagina ---------------- */
+.rge-footer {
+    background-color: var(--negro);
+    color: #aaaaaa;
+    padding: 30px 0;
+    font-size: 14px;
+}
+
+.rge-footer strong {
+    color: #ffffff;
+}
+
+
+/* ---------------- Notificacion flotante ---------------- */
+/* La crea rgeNotificar() en carrito-contador.js */
+.notificacion {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    background: var(--negro);
+    color: #ffffff;
+    padding: 16px 22px;
+    border-left: 4px solid var(--rojo);
+    box-shadow: var(--sombra-fuerte);
+    font-size: 14px;
+    z-index: 5000;
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.notificacion.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.notificacion.exito {
+    border-left-color: var(--exito);
+}
+
+.notificacion.aviso {
+    border-left-color: var(--rojo);
+}
+
+
+/* ---------------- Celular ---------------- */
+@media (max-width: 767.98px) {
+    .rge-logo {
+        width: 140px;
+    }
+
+    .hero h1 {
+        font-size: 30px;
+    }
+
+    .hero p {
+        font-size: 16px;
+    }
+}

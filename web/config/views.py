@@ -1,13 +1,7 @@
-"""Vistas generales: portada provisional y chequeo de salud de la API."""
+"""Vista general: chequeo de salud de la API. Las paginas viven en tienda/."""
 from django.db import connections
 from django.http import JsonResponse
-from django.shortcuts import render
 from django.views.decorators.http import require_GET
-
-
-@require_GET
-def inicio(request):
-    return render(request, "inicio.html")
 
 
 @require_GET

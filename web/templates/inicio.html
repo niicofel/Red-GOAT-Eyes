@@ -1,11 +1,77 @@
 {% extends "base.html" %}
-
-{% block titulo %}Red Goat Eyes | En construccion{% endblock %}
+{#- ============================================================
+    INICIO.HTML
+    Portada del sitio. Antes: index.html
+    ============================================================ #}
 
 {% block contenido %}
-<div class="text-center">
-    <h1 class="display-5 fw-bold">Red Goat Eyes</h1>
-    <p class="lead">Django + Jinja2 funcionando. La tienda se migra en la fase 6.</p>
-    <a class="btn btn-danger" href="{{ url('salud') }}">Ver estado de la API</a>
-</div>
+
+
+    {# ---------------- Banner principal ---------------- #}
+    <section class="hero">
+        <div class="hero-overlay"></div>
+
+        <div class="hero-content">
+            <h1>Nosotros</h1>
+
+            <p>No hacemos ropa, creamos archivos.</p>
+            <p>
+                Red Goat Eyes nace de la intersección entre el caos urbano y la precisión del diseño.
+                Nos alejamos del fast-fashion para centrarnos en lo que realmente importa: siluetas
+                arquitectónicas, gramajes pesados y una calidad que resiste el paso del tiempo.
+            </p>
+            <p>
+                Cada drop es una curaduría limitada de piezas Boxy y Baggy diseñadas para quienes
+                ven la calle como su propia galería.
+            </p>
+            <p>Calidad sin compromisos. Estética sin filtros.</p>
+
+
+            {# ---------------- Instagram del equipo ---------------- #}
+            <div class="social-icons">
+                <a href="https://www.instagram.com/niicofel/" target="_blank" rel="noopener noreferrer"
+                   aria-label="Instagram de niicofel"><i class="fa-brands fa-instagram"></i></a>
+                <a href="https://www.instagram.com/elian.valenzuela.16/" target="_blank" rel="noopener noreferrer"
+                   aria-label="Instagram de Elian Valenzuela"><i class="fa-brands fa-instagram"></i></a>
+                <a href="https://www.instagram.com/rafachiriboga/" target="_blank" rel="noopener noreferrer"
+                   aria-label="Instagram de Rafael Chiriboga"><i class="fa-brands fa-instagram"></i></a>
+            </div>
+        </div>
+    </section>
+
+
+    {# ---------------- Franja de beneficios ---------------- #}
+    {# row-cols-2 en el celular (2 por fila) y row-cols-md-4 en escritorio (4 por fila) #}
+    <section class="benefits">
+        <div class="container">
+            <div class="row row-cols-2 row-cols-md-4 g-4 text-center">
+
+                <article class="col benefit">
+                    <i class="fa-solid fa-truck"></i>
+                    <h3>ENVÍO RÁPIDO</h3>
+                    <p>Entrega en menos de 48 horas</p>
+                </article>
+
+                <article class="col benefit">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <h3>ECOLÓGICO</h3>
+                    <p>Material sostenible</p>
+                </article>
+
+                <article class="col benefit">
+                    <i class="fa-solid fa-credit-card"></i>
+                    <h3>COMPRA SEGURA</h3>
+                    <p>Puntos físicos en Quito</p>
+                </article>
+
+                <article class="col benefit">
+                    <i class="fa-solid fa-tags"></i>
+                    <h3>REBAJAS</h3>
+                    <p>Ofertas en cada drop</p>
+                </article>
+
+            </div>
+        </div>
+    </section>
+
 {% endblock %}
