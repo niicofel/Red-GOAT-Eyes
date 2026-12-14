@@ -9,11 +9,13 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
+from nucleo.repositories import MensajeRepository
 from nucleo.services import AuthService, PedidoService, ProductoService
 
 _productos = ProductoService()
 _auth = AuthService()
 _pedidos = PedidoService()
+_mensajes = MensajeRepository()
 
 
 # ---------------- Portada ----------------
@@ -135,6 +137,20 @@ def gracias(request, codigo):
     if not es_suyo:
         raise Http404("No existe ese pedido")
     return render(request, "gracias.html", {"pedido": pedido})
+
+
+# ---------------- Contacto ----------------
+# Asuntos y ciudades salen de la base. Si hay sesion, el nombre y el
+# correo ya vienen llenos; validaciones.js solo valida y envia.
+@require_GET
+def contacto(request):
+    actual = usuario_actual(request)
+    return render(request, "contacto.html", {
+        "asuntos": _mensajes.obtener_asuntos(),
+        "ciudades": _auth.obtener_ciudades(),
+        "nombre": actual["nombre"] if actual else "",
+        "email": actual["email"] if actual else "",
+    })
 
 
 # ---------------- Paginas que todavia no se migran ----------------

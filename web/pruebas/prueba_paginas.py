@@ -351,6 +351,33 @@ def probar_compra():
         transaction.set_rollback(True)
     logging.disable(logging.NOTSET)
 
+# ---------------- 6E: contacto ----------------
+def probar_contacto():
+    titulo("CONTACTO: asuntos y ciudades desde la base")
+    invitado = html(Client(HTTP_HOST="localhost"), "/contacto/")
+
+    comprobar("/contacto/ trae el formulario y carga validaciones.js",
+              'id="contactForm"' in invitado and "/static/js/validaciones.js" in invitado)
+    asuntos = re.findall(r'<option value="([A-Za-z]+)">', invitado)
+    comprobar("Los asuntos salen de la base: Consulta, Reclamo y Sugerencia",
+              asuntos == ["Consulta", "Reclamo", "Sugerencia"])
+    comprobar("Las 30 ciudades vienen en el select desde el principio",
+              len(re.findall(r'<option value="(\d+)">', invitado)) == 30)
+    comprobar("Ya no hay campo de foto (nunca se enviaba)", 'type="file"' not in invitado)
+    comprobar("Sin sesion, nombre y correo empiezan vacios",
+              re.search(r'id="nombre"[^>]*value=""', invitado)
+              and re.search(r'id="email"[^>]*value=""', invitado))
+
+    cliente = html(navegador_con_sesion(id_usuario=10, email="ana@example.com", rol="cliente",
+                                        nombre="Ana <Lopez>", nivel_acceso=0), "/contacto/")
+    comprobar("Con sesion, el nombre y el correo ya vienen llenos (y escapados)",
+              'value="Ana &lt;Lopez&gt;"' in cliente and 'value="ana@example.com"' in cliente)
+
+    with open(finders.find("js/validaciones.js"), encoding="utf-8") as archivo:
+        codigo = archivo.read()
+    comprobar("validaciones.js ya no pide sesion, asuntos ni ciudades a la API",
+              "rgeCargarSesion" not in codigo and "/ciudades" not in codigo
+              and "/contacto/asuntos" not in codigo)
 
 def main():
     print()
@@ -364,7 +391,7 @@ def main():
     probar_catalogo()
     probar_cuentas()
     probar_compra()
-
+    probar_contacto()
     print()
     print("=" * 66)
     print(f"  RESULTADO: {TOTAL - FALLOS} de {TOTAL} comprobaciones superadas")

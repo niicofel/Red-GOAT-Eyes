@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{#- ============================================================
+    CONTACTO.HTML
+    Formulario de contacto. Antes: pages/contacto.html
+    Asuntos y ciudades llegan desde la base; si hay sesion, nombre
+    y correo ya vienen llenos. validaciones.js valida y envia.
+    ============================================================ #}
+
+{% block titulo %}Contacto | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-lg-7">
+                    <div class="tarjeta-formulario">
+
+                        <h1 class="titulo-seccion">Contacto</h1>
+                        <p class="text-secondary mb-4">
+                            ¿Una consulta, un reclamo o una sugerencia? Escríbenos y te
+                            responderemos a tu correo.
+                        </p>
+
+                        {# El mensaje se guarda en la base y ademas se avisa por correo al administrador #}
+                        <form id="contactForm" novalidate>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="nombre" class="form-label">Nombre</label>
+                                    <input type="text" class="form-control" id="nombre" name="nombre"
+                                           value="{{ nombre }}" autocomplete="name" maxlength="60" required>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="email" class="form-label">Correo</label>
+                                    <input type="email" class="form-control" id="email" name="email"
+                                           value="{{ email }}" autocomplete="email" required>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="ciudad" class="form-label">Ciudad</label>
+                                    <select class="form-select" id="ciudad" name="id_ciudad" required>
+                                        <option value="">Seleccione una ciudad</option>
+                                        {% for c in ciudades %}
+                                            <option value="{{ c.id_ciudad }}">{{ c.nombre }} ({{ c.provincia }})</option>
+                                        {% endfor %}
+                                    </select>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="asunto" class="form-label">Asunto</label>
+                                    <select class="form-select" id="asunto" name="asunto" required>
+                                        <option value="">Seleccione un asunto</option>
+                                        {% for a in asuntos %}
+                                            <option value="{{ a.nombre }}">{{ a.nombre }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <div class="invalid-feedback"></div>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="descripcion" class="form-label">Mensaje</label>
+                                    <textarea class="form-control" id="descripcion" name="descripcion"
+                                              rows="5" maxlength="2000" required></textarea>
+                                    <div class="invalid-feedback"></div>
+                                    <div class="form-text">Entre 10 y 2000 caracteres.</div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn-rge w-100 mt-4">Enviar mensaje</button>
+                        </form>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ static('js/validaciones.js') }}"></script>
+{% endblock %}
