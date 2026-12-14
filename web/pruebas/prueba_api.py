@@ -23,7 +23,7 @@ django.setup()
 from api.errores import ErroresApiMiddleware
 from api.respuestas import leer_json, parametro_entero
 from api.sesion import requiere_admin, requiere_sesion
-from api.vistas import contacto
+from api.vistas import contacto, pedidos
 from django.db import transaction
 from django.http import JsonResponse
 from django.test import Client, RequestFactory
@@ -402,6 +402,102 @@ def probar_cuentas():
 
     logging.disable(logging.NOTSET)
 
+# ---------------- 5D: la compra ----------------
+# Abre un navegador que exige CSRF y devuelve una funcion para hacer
+# POST con el token, como hara rgeApi() en la fase 6
+def abrir_navegador():
+    navegador = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+    navegador.get("/api/auth/sesion")
+
+    def enviar(ruta, datos=None):
+        return navegador.post(ruta, datos or {}, content_type="application/json",
+                              HTTP_X_CSRFTOKEN=navegador.cookies["csrftoken"].value)
+    return navegador, enviar
+
+
+def probar_compra():
+    titulo("COMPRA: calcular, metodos de pago, pedido y consultas")
+    logging.disable(logging.CRITICAL)  # los errores de esta seccion son a proposito
+
+    talla_m = NAVEGADOR.get("/api/productos/RGE-HOO-004").json()["tallas"][1]
+    id_talla, stock_antes = talla_m["id_producto_talla"], talla_m["stock"]
+    items = [{"id_producto_talla": id_talla, "cantidad": 2}]
+
+    metodos = NAVEGADOR.get("/api/pedidos/metodos-pago").json()["metodos"]
+    comprobar("GET /api/pedidos/metodos-pago devuelve los metodos de pago", len(metodos) > 0)
+
+    respuesta = NAVEGADOR.post("/api/pedidos/calcular", {"items": items},
+                               content_type="application/json")
+    calculo = respuesta.json()
+    comprobar("Calcular no pide sesion: 2 COLD SPIRIT = 70.00 + IVA 10.50 = 80.50",
+              respuesta.status_code == 200 and calculo["subtotal"] == 70.0
+              and calculo["iva"] == 10.5 and calculo["total"] == 80.5)
+    respuesta = NAVEGADOR.post("/api/pedidos/calcular",
+                               {"items": [{"id_producto_talla": id_talla, "cantidad": 999}]},
+                               content_type="application/json")
+    comprobar("Calcular mas de lo que hay en stock: 409 STOCK_INSUFICIENTE",
+              respuesta.status_code == 409 and respuesta.json()["error"] == "STOCK_INSUFICIENTE")
+
+    respuesta = NAVEGADOR.post("/api/pedidos", {"items": items}, content_type="application/json")
+    comprobar("Comprar sin sesion: 401 SIN_SESION", respuesta.status_code == 401)
+
+    navegador, enviar = abrir_navegador()
+    cuenta = {"email": "comprador@example.com", "password": "clave-segura-123",
+              "nombres": "Comprador", "apellidos": "De Prueba", "cedula": "0926687856",
+              "telefono": "0991234567", "id_ciudad": 1}
+    enviar("/api/auth/registro", cuenta)
+    compra = {"email": cuenta["email"], "id_metodo_pago": metodos[0]["id_metodo"],
+              "direccion": "Av. Solano 1-23", "id_ciudad": 1, "items": items}
+
+    # El envio del recibo se reemplaza por un espia: no sale ningun correo real
+    with mock.patch.object(pedidos._correo, "enviar_pendientes_en_segundo_plano") as recibo:
+        respuesta = enviar("/api/pedidos", compra)
+        pedido = respuesta.json().get("pedido") or {}
+        comprobar("POST /api/pedidos registra la compra: 201 en estado Pagado",
+                  respuesta.status_code == 201 and pedido.get("estado") == "Pagado")
+        comprobar("Se cobra exactamente lo que dijo /calcular",
+                  pedido.get("total") == calculo["total"])
+        comprobar("Se lanza el envio del recibo", recibo.call_count == 1)
+        talla_m = NAVEGADOR.get("/api/productos/RGE-HOO-004").json()["tallas"][1]
+        comprobar(f"El stock de la talla M bajo de {stock_antes} a {stock_antes - 2}",
+                  talla_m["stock"] == stock_antes - 2)
+
+        respuesta = enviar("/api/pedidos", {**compra, "items": []})
+        comprobar("Comprar con el carrito vacio: 400 CARRITO_VACIO",
+                  respuesta.status_code == 400 and respuesta.json()["error"] == "CARRITO_VACIO")
+        respuesta = enviar("/api/pedidos",
+                           {**compra, "items": [{"id_producto_talla": id_talla, "cantidad": 999}]})
+        comprobar("Comprar mas de lo que hay: se rechaza y no se crea otro pedido",
+                  respuesta.status_code >= 400
+                  and navegador.get("/api/pedidos/mios").json()["total"] == 1)
+
+        datos = navegador.get("/api/pedidos/mios").json()
+        comprobar("GET /api/pedidos/mios muestra su pedido",
+                  datos["total"] == 1
+                  and datos["pedidos"][0]["codigo_pedido"] == pedido["codigo_pedido"])
+        ruta = "/api/pedidos/" + pedido["codigo_pedido"]
+        comprobar("El cliente ve el detalle de su pedido", navegador.get(ruta).status_code == 200)
+        comprobar("Un pedido que no existe: 404",
+                  navegador.get("/api/pedidos/RGE-2000-9999").status_code == 404)
+
+        otro, enviar_otro = abrir_navegador()
+        enviar_otro("/api/auth/registro", {**cuenta, "email": "otro.cliente@example.com",
+                                           "cedula": "1710034065"})
+        respuesta = otro.get(ruta)
+        comprobar("Otro cliente no puede ver ese pedido: 403 PERMISO_DENEGADO",
+                  respuesta.status_code == 403 and respuesta.json()["error"] == "PERMISO_DENEGADO")
+
+        admin, enviar_admin = abrir_navegador()
+        enviar_admin("/api/auth/login", {"email": os.environ.get("RGE_ADMIN_EMAIL"),
+                                         "password": os.environ.get("RGE_ADMIN_PASSWORD")})
+        comprobar("El administrador si puede ver cualquier pedido",
+                  admin.get(ruta).status_code == 200)
+        respuesta = enviar_admin("/api/pedidos", compra)
+        comprobar("El administrador no puede comprar: 403", respuesta.status_code == 403)
+        comprobar("Solo se lanzo un recibo: el de la compra buena", recibo.call_count == 1)
+
+    logging.disable(logging.NOTSET)
+
 def main():
     print()
     print("#" * 66)
@@ -417,6 +513,7 @@ def main():
         probar_contacto()
         probar_decoradores()
         probar_cuentas()
+        probar_compra()
         transaction.set_rollback(True)
 
     print()

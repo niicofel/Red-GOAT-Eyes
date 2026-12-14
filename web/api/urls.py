@@ -5,7 +5,7 @@
 # ============================================================
 from django.urls import path
 
-from api.vistas import auth, categorias, contacto, productos
+from api.vistas import auth, categorias, contacto, pedidos, productos
 
 urlpatterns = [
     # ---------------- Catalogos ----------------
@@ -31,4 +31,14 @@ urlpatterns = [
     path("auth/logout", auth.logout),
     path("auth/sesion", auth.sesion),
     path("auth/direcciones", auth.direcciones),
+
+
+    # ---------------- Pedidos ----------------
+    # OJO con el orden: pedidos/<codigo> va al final, por la misma razon
+    # que productos/<codigo>
+    path("pedidos", pedidos.crear),
+    path("pedidos/calcular", pedidos.calcular),
+    path("pedidos/metodos-pago", pedidos.metodos_pago),
+    path("pedidos/mios", pedidos.mios),
+    path("pedidos/<str:codigo>", pedidos.detalle),
 ]
