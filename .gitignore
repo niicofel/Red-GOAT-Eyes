@@ -101,16 +101,11 @@ database/07_credenciales.sql
 !database/07_credenciales.sql.example
 
 # ===========================
-# Respaldos de la base de datos
-# Contienen los hashes de contrasena de los usuarios: son sensibles
+# Respaldos de la base y de las fotos (fase 7D)
+# Tienen datos de clientes y hashes de contrasenas: nunca van a Git
 # ===========================
-database/backup/*.sql
-database/backup/*.dump
-database/backup/*.backup
-database/backup/*.tar
-!database/backup/backup.bat
-!database/backup/restaurar.bat
-!database/backup/estrategia_respaldo.md
+respaldos/
+*.dump
 *.sqlite3
 *.db
 

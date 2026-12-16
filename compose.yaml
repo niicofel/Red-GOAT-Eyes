@@ -39,9 +39,25 @@ services:
     environment:
       DB_HOST: db
       TZ: America/Guayaquil
-    command: python manage.py enviar_correos --cada 60
+    command: python manage.py enviar_correos --cada 60   # reintenta cada minuto lo que no salio
     volumes:
       - ./web:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  respaldo:
+    image: postgres:18               # ya trae pg_dump y pg_restore
+    profiles: ["herramientas"]       # no arranca con "docker compose up": se usa con "docker compose run"
+    env_file: .env
+    environment:
+      TZ: America/Guayaquil          # la fecha del nombre del respaldo sale en hora de Ecuador
+    entrypoint: ["bash", "/respaldo/respaldo.sh"]
+    command: ["respaldar"]           # lo que hace si no le dices otra cosa
+    volumes:
+      - ./database/respaldo:/respaldo:ro   # el script
+      - ./respaldos:/respaldos             # donde quedan los respaldos
+      - ./web/media:/media                 # las fotos subidas desde el panel
     depends_on:
       db:
         condition: service_healthy
