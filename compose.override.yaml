@@ -1,0 +1,24 @@
+# ============================================================
+# RED GOAT EYES - MODO DESARROLLO
+# Docker Compose lee este archivo solo, ENCIMA de compose.yaml, cada vez
+# que escribes "docker compose up -d" (sin -f). Cambia la tienda a:
+#   - runserver, que se recarga cada vez que guardas un archivo
+#   - tu carpeta web/ montada dentro del contenedor
+#   - DEBUG=True: los errores salen con todo el detalle en el navegador
+#
+# Para produccion se salta este archivo:
+#   docker compose -f compose.yaml up -d --build
+# ============================================================
+services:
+  web:
+    environment:
+      DJANGO_DEBUG: "True"
+    command: python manage.py runserver 0.0.0.0:8005
+    volumes:
+      - ./web:/app
+
+  correos:
+    environment:
+      DJANGO_DEBUG: "True"
+    volumes:
+      - ./web:/app                   # el trabajador usa tu codigo actual

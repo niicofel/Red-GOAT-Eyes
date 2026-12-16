@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+{#- ============================================================
+    500.HTML
+    Algo fallo en el servidor. Django la muestra SIN la peticion ni la
+    sesion, por eso no hereda de base.html (base.html pregunta quien
+    esta conectado y podria volver a fallar). Todo va aqui mismo:
+    solo HTML y estilos, nada que dependa de la base o de la sesion.
+    El detalle del error queda en "docker compose logs web".
+    ============================================================ #}
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Algo salió mal | Red Goat Eyes</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f4f4f4;
+            color: #111111;
+            font-family: Arial, Helvetica, sans-serif;
+            text-align: center;
+        }
+
+        main {
+            max-width: 520px;
+            padding: 40px 24px;
+        }
+
+        .marca {
+            color: #c00000;
+            font-weight: bold;
+            letter-spacing: 2px;
+            margin: 0 0 24px;
+        }
+
+        .codigo {
+            font-size: 64px;
+            font-weight: bold;
+            color: #c00000;
+            margin: 0;
+        }
+
+        h1 {
+            font-size: 26px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin: 8px 0 12px;
+        }
+
+        p {
+            color: #555555;
+            line-height: 1.5;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 16px;
+            padding: 12px 20px;
+            background: #c00000;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: bold;
+            text-decoration: none;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <p class="marca">RED GOAT EYES</p>
+        <p class="codigo">500</p>
+        <h1>Algo salió mal</h1>
+        <p>Tuvimos un problema al cargar esta página. Intenta de nuevo en un momento.</p>
+        <a href="/">Volver al inicio</a>
+    </main>
+</body>
+</html>

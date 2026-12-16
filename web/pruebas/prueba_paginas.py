@@ -26,7 +26,7 @@ django.setup()
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import transaction
-from django.test import Client
+from django.test import Client, override_settings
 from nucleo.database import consultar_valor
 from nucleo.models import Pedido
 from nucleo.services import AuthService, PedidoService, ProductoService
@@ -459,6 +459,48 @@ def probar_panel():
     comprobar("Ya no queda ninguna pagina provisional (Muy pronto)",
               not hasattr(views, "proximamente"))
 
+
+# ---------------- 7E: modo produccion ----------------
+# Con DEBUG=False Django usa las plantillas 404.html y 500.html. Aqui se
+# fuerza DEBUG=False solo durante estas comprobaciones: asi la prueba
+# sirve igual en modo desarrollo y en modo produccion.
+def probar_produccion():
+    titulo("PRODUCCION: paginas de error, WhiteNoise y ajustes de seguridad")
+    navegador = Client(HTTP_HOST="localhost", raise_request_exception=False)
+    logging.disable(logging.CRITICAL)  # los errores de esta seccion son a proposito
+
+    with override_settings(DEBUG=False):
+        respuesta = navegador.get("/no-existe/")
+        pagina = respuesta.content.decode()
+        comprobar("Una pagina que no existe: 404 con el menu y el pie de la tienda",
+                  respuesta.status_code == 404 and "Página no encontrada" in pagina
+                  and 'id="menu-principal"' in pagina and "rge-footer" in pagina)
+        respuesta = navegador.get("/api/no-existe")
+        comprobar("En la API, el 404 sigue llegando en JSON",
+                  respuesta.status_code == 404 and respuesta.json()["error"] == "NO_ENCONTRADO")
+
+        with mock.patch.object(views._productos, "categorias",
+                               side_effect=RuntimeError("fallo de prueba")):
+            respuesta = navegador.get("/categorias/")
+        pagina = respuesta.content.decode()
+        comprobar("Un error inesperado: 500 con su propia pagina y sin mostrar el detalle",
+                  respuesta.status_code == 500 and "Algo salió mal" in pagina
+                  and "fallo de prueba" not in pagina and "Traceback" not in pagina)
+    logging.disable(logging.NOTSET)
+
+    comprobar("WhiteNoise va justo despues de SecurityMiddleware",
+              settings.MIDDLEWARE[:2] == ["django.middleware.security.SecurityMiddleware",
+                                          "whitenoise.middleware.WhiteNoiseMiddleware"])
+    comprobar("Los estaticos se juntan en web/staticfiles y se sirven comprimidos",
+              settings.STATIC_ROOT == Path(settings.BASE_DIR) / "staticfiles"
+              and settings.STORAGES["staticfiles"]["BACKEND"]
+              == "whitenoise.storage.CompressedStaticFilesStorage")
+    comprobar("Las cookies solo cifradas dependen de HTTPS, no de DEBUG",
+              settings.SESSION_COOKIE_SECURE == settings.CSRF_COOKIE_SECURE == settings.HTTPS)
+    comprobar("Los errores de Django quedan en los logs (docker compose logs web)",
+              any(isinstance(h, logging.StreamHandler)
+                  for h in logging.getLogger("django").handlers))
+
 def main():
     print()
     print("#" * 66)
@@ -473,6 +515,7 @@ def main():
     probar_compra()
     probar_contacto()
     probar_panel()
+    probar_produccion()
 
     print()
     print("=" * 66)

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{#- ============================================================
+    404.HTML
+    La direccion no existe. Django la muestra solo con DEBUG=False;
+    en desarrollo sale su pagina amarilla con los detalles.
+    Las rutas /api/... no la usan: responden 404 en JSON.
+    ============================================================ #}
+
+{% block titulo %}Página no encontrada | Red Goat Eyes{% endblock %}
+
+{% block contenido %}
+    <section class="seccion-gris">
+        <div class="container text-center py-5">
+            <p class="display-1 fw-bold mb-0" style="color: var(--rojo)">404</p>
+            <h1 class="titulo-seccion mb-3">Página no encontrada</h1>
+            <p class="text-secondary mb-4">
+                La dirección que buscas no existe o el producto ya no está disponible.
+            </p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <a class="btn-rge" href="{{ url('productos') }}">Ver productos</a>
+                <a class="btn btn-outline-dark" href="{{ url('inicio') }}">Ir al inicio</a>
+            </div>
+        </div>
+    </section>
+{% endblock %}

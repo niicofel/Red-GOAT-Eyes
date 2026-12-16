@@ -1,7 +1,20 @@
+# ============================================================
+# RED GOAT EYES
+# Este archivo deja la tienda lista para PRODUCCION: gunicorn,
+# DEBUG=False y el codigo guardado dentro de la imagen.
+#
+#   Desarrollo (lo de siempre):  docker compose up -d
+#       Docker lee ademas compose.override.yaml, que cambia a runserver,
+#       DEBUG=True y tu carpeta web/ montada (se recarga al guardar).
+#
+#   Produccion:                  docker compose -f compose.yaml up -d --build
+#       Solo este archivo. --build mete tu codigo actual en la imagen.
+# ============================================================
 services:
   db:
     image: postgres:18
     container_name: rge_db
+    restart: unless-stopped          # vuelve a arrancar sola si Docker o la PC se reinician
     env_file: .env
     environment:
       TZ: America/Guayaquil          # tus TIMESTAMP no llevan zona; sin esto quedarian en UTC
@@ -19,13 +32,15 @@ services:
   web:
     build: ./web
     container_name: rge_web
+    restart: unless-stopped
     env_file: .env
     environment:
       DB_HOST: db                    # dentro de Docker la base se llama "db", no localhost
       TZ: America/Guayaquil
-    command: python manage.py runserver 0.0.0.0:8005   # desarrollo: se recarga al guardar
+      DJANGO_DEBUG: "False"          # produccion; compose.override.yaml lo pone en True
+    # Sin "command": usa el del Dockerfile (gunicorn)
     volumes:
-      - ./web:/app
+      - ./web/media:/app/media       # las fotos subidas viven fuera de la imagen
     ports:
       - "8005:8005"
     depends_on:
@@ -35,13 +50,13 @@ services:
   correos:
     build: ./web
     container_name: rge_correos
+    restart: unless-stopped
     env_file: .env
     environment:
       DB_HOST: db
       TZ: America/Guayaquil
+      DJANGO_DEBUG: "False"
     command: python manage.py enviar_correos --cada 60   # reintenta cada minuto lo que no salio
-    volumes:
-      - ./web:/app
     depends_on:
       db:
         condition: service_healthy
