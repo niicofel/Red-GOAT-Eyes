@@ -23,6 +23,7 @@ ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split("
 # asi Django no necesita migraciones ni permiso para crear tablas.
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
+    "nucleo",
 ]
 
 MIDDLEWARE = [

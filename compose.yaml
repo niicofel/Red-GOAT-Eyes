@@ -32,6 +32,20 @@ services:
       db:
         condition: service_healthy
 
+  correos:
+    build: ./web
+    container_name: rge_correos
+    env_file: .env
+    environment:
+      DB_HOST: db
+      TZ: America/Guayaquil
+    command: python manage.py enviar_correos --cada 60
+    volumes:
+      - ./web:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: rge_pgadmin

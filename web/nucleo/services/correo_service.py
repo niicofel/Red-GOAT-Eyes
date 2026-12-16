@@ -10,6 +10,7 @@ import logging
 import smtplib
 import threading
 from email.message import EmailMessage
+from email.utils import formataddr
 from html import escape
 
 from django.db import connections
@@ -50,6 +51,13 @@ class CorreoService:
         servidor.login(Config.SMTP_USUARIO, Config.SMTP_CLAVE)
         return servidor
 
+    @staticmethod
+
+# ---------------- Quien manda el correo ----------------
+# Nombre de la tienda + tu Gmail: "Red Goat Eyes <tu_correo@gmail.com>"
+    def _remitente():
+        return formataddr((Config.SMTP_REMITENTE, Config.SMTP_USUARIO))
+
 
 # ---------------- Probar la conexion sin enviar nada ----------------
     def probar_conexion(self):
@@ -75,7 +83,7 @@ class CorreoService:
 # La version en texto no se escapa: el texto plano no interpreta HTML.
     def _armar_mensaje(self, destinatario, asunto, pedido, adjunto):
         mensaje = EmailMessage()
-        mensaje["From"] = Config.SMTP_REMITENTE or Config.SMTP_USUARIO
+        mensaje["From"] = self._remitente()
         mensaje["To"] = destinatario
         mensaje["Subject"] = asunto
 
@@ -167,7 +175,10 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
 
 
 # ---------------- Procesar la cola de correos ----------------
-# Lee los pendientes, arma el PDF, envia y marca el resultado
+# Lee los pendientes, arma el PDF, envia y marca el resultado.
+# Pueden intentarlo dos procesos a la vez (la compra y el trabajador
+# de correos): el candado de la cola deja pasar solo a uno, asi
+# ningun recibo sale dos veces.
     def enviar_pendientes(self, limite=20):
         resumen = {"pendientes": 0, "enviados": 0, "fallidos": 0, "detalles": []}
 
@@ -175,6 +186,26 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
             resumen["detalles"].append("SMTP no configurado: falta SMTP_CLAVE en el archivo .env")
             return resumen
 
+        try:
+            if not self._pedidos.bloquear_cola():
+                resumen["detalles"].append("Otro proceso ya esta enviando la cola")
+                return resumen
+        except Exception as error:
+            resumen["detalles"].append(f"No se pudo leer la cola: {error}")
+            return resumen
+
+        try:
+            return self._enviar_cola(limite, resumen)
+        finally:
+            try:
+                self._pedidos.liberar_cola()
+            except Exception:
+                pass  # si se perdio la conexion, PostgreSQL ya solto el candado solo
+
+
+# ---------------- Enviar lo que hay en la cola ----------------
+# Solo se llega aqui con el candado puesto
+    def _enviar_cola(self, limite, resumen):
         try:
             pendientes = self._pedidos.correos_pendientes(limite)
         except Exception as error:
@@ -186,14 +217,13 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
         if not pendientes:
             return resumen
 
+        # Si no hay conexion con Gmail no se gasta ningun intento: el correo
+        # no tuvo la culpa. Sigue pendiente y el trabajador lo reintenta.
         try:
             servidor = self._conectar()
         except Exception as error:
             detalle = f"No se pudo conectar a {Config.SMTP_HOST}: {error}"
             log.error(detalle)
-            for correo in pendientes:
-                self._pedidos.marcar_correo_fallido(correo["id_envio"], detalle)
-                resumen["fallidos"] += 1
             resumen["detalles"].append(detalle)
             return resumen
 
@@ -248,7 +278,7 @@ font-family:Arial,Helvetica,sans-serif;color:#111">
         destino = Config.SMTP_USUARIO
 
         mensaje = EmailMessage()
-        mensaje["From"] = Config.SMTP_REMITENTE or Config.SMTP_USUARIO
+        mensaje["From"] = self._remitente()
         mensaje["To"] = destino
         mensaje["Reply-To"] = datos["email"]
         mensaje["Subject"] = "[Contacto] " + datos["asunto"] + " - " + datos["nombre"]

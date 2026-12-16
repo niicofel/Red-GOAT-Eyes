@@ -7,6 +7,10 @@ from psycopg.types.json import Jsonb
 from nucleo.repositories.base_repository import BaseRepository
 from nucleo.utils.excepciones import CarritoVacio
 
+# Numero que identifica el candado de la cola de correos en PostgreSQL.
+# Puede ser cualquiera: solo tiene que ser el mismo en todos los procesos.
+CANDADO_COLA_CORREOS = 7202601
+
 # ---------------- Consulta base de pedidos ----------------
 # Une pedido con estado, metodo de pago, cliente y direccion
 SELECT_PEDIDO = """
@@ -178,3 +182,15 @@ class PedidoRepository(BaseRepository):
                    error_detalle = %s
             WHERE  id_envio = %s
         """, (detalle[:500], id_envio)) > 0
+
+
+
+# ---------------- Candado de la cola ----------------
+# pg_try_advisory_lock no bloquea ninguna tabla: es un candado con numero.
+# Si otro proceso ya lo tiene, devuelve False sin quedarse esperando.
+# Se suelta con pg_advisory_unlock, o solo cuando se cierra la conexion.
+    def bloquear_cola(self):
+        return self._consultar_valor("SELECT pg_try_advisory_lock(%s)", (CANDADO_COLA_CORREOS,))
+
+    def liberar_cola(self):
+        return self._consultar_valor("SELECT pg_advisory_unlock(%s)", (CANDADO_COLA_CORREOS,))
