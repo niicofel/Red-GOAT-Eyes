@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Red Goat Eyes",
+      "Group": "Servers",
+      "Host": "db",
+      "Port": 5432,
+      "MaintenanceDB": "red_goat_eyes",
+      "Username": "postgres",
+      "SSLMode": "prefer"
+    }
+  }
+}

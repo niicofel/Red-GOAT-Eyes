@@ -6,7 +6,7 @@ services:
     environment:
       TZ: America/Guayaquil          # tus TIMESTAMP no llevan zona; sin esto quedarian en UTC
     ports:
-      - "5433:5432"                  # 5433 para no chocar con tu PostgreSQL local
+      - "127.0.0.1:5433:5432"        # solo desde tu PC; 5433 para no chocar con tu PostgreSQL local
     volumes:
       - pgdata:/var/lib/postgresql   # en postgres:18 se monta aqui, ya no en /data
       - ./database/init:/docker-entrypoint-initdb.d:ro
@@ -32,5 +32,21 @@ services:
       db:
         condition: service_healthy
 
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: rge_pgadmin
+    environment:                     # solo sus 2 variables: no recibe el resto del .env
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?Falta PGADMIN_EMAIL en .env}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?Falta PGADMIN_PASSWORD en .env}
+    ports:
+      - "127.0.0.1:5050:80"          # http://localhost:5050
+    volumes:
+      - pgadmin_datos:/var/lib/pgadmin                              # guarda tu sesion y ajustes
+      - ./database/pgadmin/servers.json:/pgadmin4/servers.json:ro   # deja registrado el servidor
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  pgadmin_datos:
