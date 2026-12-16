@@ -1,161 +1,42 @@
-# ===========================
-# Sistema Operativo
-# ===========================
+# ============================================================
+# LO QUE NUNCA VA A GIT
+# ============================================================
 
-# macOS
-.DS_Store
-.AppleDouble
-.LSOverride
-._*
-.DocumentRevisions-V100
-.fseventsd
-.Spotlight-V100
-.TemporaryItems
-.Trashes
-.VolumeIcon.icns
-.com.apple.timemachine.donotpresent
-
-# Windows
-Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-*.stackdump
-[Dd]esktop.ini
-$RECYCLE.BIN/
-*.cab
-*.msi
-*.msix
-*.msm
-*.msp
-*.lnk
-
-# ===========================
-# Editores e IDEs
-# ===========================
-
-# Visual Studio Code
-.vscode/
-*.code-workspace
-
-# JetBrains (WebStorm, PyCharm, etc.)
-.idea/
-*.iml
-*.iws
-
-# Sublime Text
-*.sublime-project
-*.sublime-workspace
-
-# ===========================
-# Python
-# ===========================
-
-# Bytecode compilado
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-
-# Entornos virtuales
-venv/
-env/
-ENV/
-.venv/
-env.bak/
-venv.bak/
-
-# Distribucion y empaquetado
-build/
-dist/
-*.egg-info/
-.eggs/
-
-# Testing y cobertura
-.pytest_cache/
-.coverage
-htmlcov/
-.tox/
-
-# Flask
-instance/
-.webassets-cache
-
-# ===========================
-# Variables de entorno
-# CRITICO: nunca subir credenciales
-# ===========================
+# ---------------- Credenciales ----------------
+# CRITICO: el .env tiene todas las claves. Solo se sube la plantilla
 .env
 .env.*
-*.env
-backend/.env
 !.env.example
-!backend/.env.example
 
-# ===========================
-# Credenciales de la base de datos
-# CRITICO: 07_credenciales.sql contiene las contrasenas de los roles.
-# Solo se versiona la plantilla .example
-# ===========================
-database/07_credenciales.sql
-!database/07_credenciales.sql.example
-
-# ===========================
-# Respaldos de la base y de las fotos (fase 7D)
-# Tienen datos de clientes y hashes de contrasenas: nunca van a Git
-# ===========================
+# ---------------- Datos de la tienda ----------------
+# Respaldos: tienen datos de clientes y hashes de contrasenas
 respaldos/
 *.dump
-*.sqlite3
-*.db
+# Fotos subidas desde el panel: van en los respaldos, no en Git
+web/media/
+# Lo que junta collectstatic: se arma dentro de la imagen de Docker
+web/staticfiles/
 
-# ===========================
-# Dependencias Node (heredado)
-# ===========================
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-package-lock.json
-yarn.lock
+# ---------------- Python ----------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
 
-# ===========================
-# Archivos subidos por usuarios
-# ===========================
-assets/img/uploads/
+# ---------------- Editores ----------------
+.vscode/
+.idea/
+*.code-workspace
 
-# ===========================
-# Archivos temporales
-# ===========================
+# ---------------- Sistema operativo ----------------
+.DS_Store
+Thumbs.db
+[Dd]esktop.ini
+
+# ---------------- Temporales ----------------
 *.tmp
-*.temp
 *.bak
 *.swp
-*~
-
-# Logs
 *.log
-logs/
-
-# ===========================
-# Archivos de proyecto
-# ===========================
-*.backup
-*.old
-
-# Archivos comprimidos
-*.zip
-*.rar
-*.7z
-
-# ===========================
-# Mantener carpetas vacias
-# ===========================
-!.gitkeep
-
-
-# ===========================
-# Fotos subidas desde el panel
-# Se respaldan aparte (fase 7D), no van a Git
-# ===========================
-web/media/

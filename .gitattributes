@@ -1,1 +1,19 @@
-*.sh text eol=lf
+# ============================================================
+# FIN DE LINEA
+# La tienda corre en Linux (Docker), donde las lineas terminan en LF.
+# Git guarda todo con LF y ya no lo convierte a CRLF en Windows:
+# asi se acaba el aviso "LF will be replaced by CRLF" y los scripts
+# .sh nunca se rompen con el error $'\r': command not found.
+# ============================================================
+* text=auto eol=lf
+
+# Archivos binarios: Git los guarda tal cual, sin tocarlos
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.dump binary
+*.tgz  binary
