@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from importlib import import_module
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -26,6 +27,7 @@ from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import transaction
 from django.test import Client
+from nucleo.database import consultar_valor
 from nucleo.models import Pedido
 from nucleo.services import AuthService, PedidoService, ProductoService
 from tienda import views
@@ -184,24 +186,32 @@ def probar_catalogo():
                   re.findall(r'src="/static/(img/categorias/[^"]+)"', categorias))
               and len(re.findall(r'src="/static/img/categorias/', categorias)) == 3)
 
+    # Cuantos productos hay se pregunta a la base: asi la prueba sigue
+    # sirviendo cuando agregas productos desde el panel
     productos = html(navegador, "/productos/")
     catalogo = servicio.catalogo()
-    comprobar("/productos/ muestra los 24 productos de la base",
-              len(tarjetas(productos)) == 24 == len(catalogo))
+    disponibles = consultar_valor("SELECT COUNT(*) FROM v_catalogo_publico WHERE disponible")
+    comprobar(f"/productos/ muestra los {disponibles} productos disponibles de la base",
+              len(tarjetas(productos)) == disponibles == len(catalogo) > 0)
     precios_api = {p["codigo"]: p["precio_final"] for p in catalogo}
     comprobar("El precio de cada tarjeta es el mismo que cobra la API",
               all(f"${precios_api[codigo]:.2f}" in texto for codigo, texto in tarjetas(productos)))
-    imagenes = re.findall(r'<img src="/static/(img/productos/[^"]+)"', productos)
-    comprobar("Las 24 imagenes de producto existen en static",
-              len(imagenes) == 24 and all(finders.find(ruta) for ruta in imagenes))
+    estaticas = re.findall(r'<img src="/static/(img/productos/[^"]+)"', productos)
+    subidas = re.findall(r'<img src="/media/(productos/[^"]+)"', productos)
+    comprobar("Cada producto tiene su imagen y el archivo existe (en static o en media)",
+              len(estaticas) + len(subidas) == disponibles
+              and all(finders.find(ruta) for ruta in estaticas)
+              and all((Path(settings.MEDIA_ROOT) / ruta).exists() for ruta in subidas))
     comprobar("La pagina trae la ficha (modal) y carga catalogo.js",
               productos.count('id="modal-producto"') == 1 and "/static/js/catalogo.js" in productos)
     comprobar("La portada no carga catalogo.js", "catalogo.js" not in html(navegador))
 
     hoodies = html(navegador, "/categorias/hoodies/")
     codigos = [codigo for codigo, _ in tarjetas(hoodies)]
-    comprobar("/categorias/hoodies/ muestra solo los 8 hoodies",
-              len(codigos) == 8 and all(c.startswith("RGE-HOO-") for c in codigos))
+    en_la_base = consultar_valor("""SELECT COUNT(*) FROM v_catalogo_publico
+                                    WHERE disponible AND categoria_slug = 'hoodies'""")
+    comprobar(f"/categorias/hoodies/ muestra solo los {en_la_base} hoodies disponibles",
+              len(codigos) == en_la_base > 0 and all(c.startswith("RGE-HOO-") for c in codigos))
     comprobar("El titulo y la descripcion salen de la categoria",
               "<h1" in hoodies and ">Hoodies</h1>" in hoodies and "gramaje pesado" in hoodies)
     comprobar("En el menu, Categorias queda marcado como activo",
@@ -406,6 +416,15 @@ def probar_panel():
     comprobar("Nivel 3: puede reponer stock y cambiar estados",
               'id="form-reponer"' in panel and "Cambiar estado</th>" in panel
               and 'data-puede-gestionar="si"' in panel)
+    comprobar("Nivel 3: ve el boton Nuevo producto, la columna Acciones y el formulario",
+              'id="btn-nuevo-producto"' in panel and "Acciones</th>" in panel
+              and 'id="modal-producto"' in panel and 'data-puede-editar-productos="si"' in panel)
+    campos = ("categoria", "genero", "nombre", "descripcion", "precio", "precio_oferta",
+              "destacado", "material", "foto")
+    comprobar("El formulario de productos usa los mismos nombres de campo que la API",
+              all(f'name="{campo}"' in panel for campo in campos))
+    comprobar("La foto solo acepta JPG, PNG o WebP",
+              'accept="image/jpeg,image/png,image/webp"' in panel)
     bloque = re.search(r'<script type="application/json" id="transiciones">(.*?)</script>',
                        panel, re.DOTALL)
     comprobar("Las transiciones de estado llegan desde Pedido.TRANSICIONES",
@@ -417,6 +436,15 @@ def probar_panel():
               'id="modal-mensaje"' in panel and 'id="btn-marcar-leido"' in panel
               and 'id="btn-marcar-respondido"' in panel)
 
+    admin_operador = navegador_con_sesion(id_usuario=3, email="operador@example.com",
+                                          rol="administrador", nombre="Solo Operador",
+                                          nivel_acceso=2)
+    operador = html(admin_operador, "/panel/")
+    comprobar("Nivel 2: repone stock pero no crea, edita ni desactiva productos",
+              'id="form-reponer"' in operador and 'id="btn-nuevo-producto"' not in operador
+              and 'id="modal-producto"' not in operador and "Acciones</th>" not in operador
+              and 'data-puede-editar-productos="no"' in operador and "nivel 3" in operador)
+
     consulta = html(admin_consulta, "/panel/")
     comprobar("Nivel 1: no ve el formulario de reponer ni la columna de cambiar estado",
               'id="form-reponer"' not in consulta and "Cambiar estado</th>" not in consulta
@@ -426,6 +454,8 @@ def probar_panel():
         codigo = archivo.read()
     comprobar("admin.js ya no revisa la sesion ni maneja pestanas a mano",
               "rgeCargarSesion" not in codigo and "tab-btn" not in codigo and '.html"' not in codigo)
+    comprobar("admin.js pide todos los productos a /productos/gestion y manda la foto con FormData",
+              '"/productos/gestion"' in codigo and "new FormData(formProducto)" in codigo)
     comprobar("Ya no queda ninguna pagina provisional (Muy pronto)",
               not hasattr(views, "proximamente"))
 

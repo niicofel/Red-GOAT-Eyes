@@ -875,6 +875,35 @@ a.btn-rge.disabled {
 }
 
 
+/* ---------------- Productos del panel (fase 7C) ---------------- */
+.miniatura-producto {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    background: var(--gris-fondo);
+    border: 1px solid #e5e5e5;
+}
+
+/* Un producto inactivo se ve apagado, menos sus botones */
+.fila-inactiva td {
+    opacity: 0.55;
+}
+
+.fila-inactiva td:last-child {
+    opacity: 1;
+}
+
+.foto-vista-previa {
+    display: block;
+    max-width: 180px;
+    max-height: 180px;
+    margin-top: 10px;
+    object-fit: contain;
+    background: var(--gris-fondo);
+    border: 1px solid #e5e5e5;
+}
+
+
 
 /* ---------------- Celular ---------------- */
 @media (max-width: 767.98px) {

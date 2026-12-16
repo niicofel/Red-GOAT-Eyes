@@ -59,7 +59,9 @@ def estado_bd(id_producto_talla):
 def probar_catalogo(productos):
     titulo("CATALOGO")
     catalogo = productos.catalogo()
-    comprobar("El catalogo tiene 24 productos", len(catalogo) == 24)
+    disponibles = consultar_valor("SELECT COUNT(*) FROM v_catalogo_publico WHERE disponible")
+    comprobar(f"El catalogo tiene los {disponibles} productos disponibles de la base",
+              len(catalogo) == disponibles > 0)
     comprobar("Hay 3 categorias", len(productos.categorias()) == 3)
     tallas = [t["nombre_talla"] for t in productos.detalle("RGE-HOO-004")["tallas"]]
     comprobar("Un hoodie tiene las tallas S, M, L y XL", tallas == ["S", "M", "L", "XL"])
@@ -125,7 +127,7 @@ def probar_transaccion(cliente, id_producto_talla):
 
 # ---------------- Precio de la pagina = precio cobrado ----------------
 def probar_precios(cliente, catalogo):
-    titulo("PRECIO DE LA PAGINA = PRECIO COBRADO (24 productos)")
+    titulo("PRECIO DE LA PAGINA = PRECIO COBRADO (todos los productos)")
     items = [{"id_producto_talla": p["id_producto_talla"], "cantidad": 1} for p in catalogo]
     calculo = PedidoService().calcular_totales(items)
     pedido = PedidoService().registrar(cliente.id_usuario, {
@@ -135,7 +137,8 @@ def probar_precios(cliente, catalogo):
     pagina = {p["codigo"]: p["precio_final"] for p in catalogo}
     cobrado = {d["codigo"]: d["precio_unitario"] for d in pedido["detalles"]}
     distintos = [c for c in pagina if pagina[c] != cobrado.get(c)]
-    comprobar("Los 24 productos se cobran al precio que muestra la pagina", not distintos)
+    comprobar(f"Los {len(pagina)} productos se cobran al precio que muestra la pagina",
+              not distintos)
     if distintos:
         print("          distintos:", distintos)
 

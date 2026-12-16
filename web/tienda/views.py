@@ -168,6 +168,7 @@ def panel(request):
 
     return render(request, "panel.html", {
         "admin": actual,
-        "puede_gestionar": actual["nivel_acceso"] >= 2,
+        "puede_gestionar": actual["nivel_acceso"] >= 2,          # reponer stock y cambiar estados
+        "puede_editar_productos": actual["nivel_acceso"] >= 3,   # crear, editar y desactivar
         "transiciones": Pedido.TRANSICIONES,
     })

@@ -5,7 +5,8 @@
     La vista ya comprobo que es administrador. Las pestanas son de
     Bootstrap (antes las manejaba admin.js) y los datos de cada una
     los pide admin.js a la API. Reponer stock y cambiar el estado de
-    un pedido solo aparecen para el nivel 2 o mas.
+    un pedido solo aparecen para el nivel 2 o mas; crear, editar y
+    desactivar productos, solo para el nivel 3.
     ============================================================ #}
 
 {% block titulo %}Panel de administración | Red Goat Eyes{% endblock %}
@@ -22,6 +23,7 @@
             {# Lo que admin.js necesita saber: si puede gestionar y a donde lleva cada pedido #}
             <div id="panel"
                  data-puede-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
+                 data-puede-editar-productos="{{ 'si' if puede_editar_productos else 'no' }}"
                  data-comprobante="{{ url('gracias', codigo='CODIGO') }}">
 
                 {# Los estados que siguen a cada estado, desde Pedido.TRANSICIONES #}
@@ -113,19 +115,36 @@
 
 
                     {# ---------------- Productos ---------------- #}
+                    {# Todos, tambien los inactivos y los agotados #}
                     <div class="tab-pane fade" id="tab-productos" role="tabpanel">
                         <article class="tarjeta-formulario">
-                            <h2 class="subtitulo-tarjeta">Productos</h2>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <h2 class="subtitulo-tarjeta mb-0">Productos</h2>
+                                {% if puede_editar_productos %}
+                                    <button type="button" class="btn-rge" id="btn-nuevo-producto">
+                                        <i class="fa-solid fa-plus"></i> Nuevo producto
+                                    </button>
+                                {% endif %}
+                            </div>
+                            {% if not puede_editar_productos %}
+                                <p class="aviso-checkout">
+                                    <i class="fa-solid fa-circle-info"></i>
+                                    Crear, editar o desactivar productos requiere un administrador de nivel 3.
+                                </p>
+                            {% endif %}
+                            <p id="productos-contador" class="small text-secondary"></p>
                             <div class="table-responsive">
                                 <table class="table table-hover align-middle tabla-panel" id="tabla-productos">
                                     <thead>
                                         <tr>
+                                            <th>Foto</th>
                                             <th>Código</th>
                                             <th>Nombre</th>
                                             <th>Categoría</th>
                                             <th>Precio</th>
                                             <th>Stock</th>
                                             <th>Estado</th>
+                                            {% if puede_editar_productos %}<th>Acciones</th>{% endif %}
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
@@ -299,6 +318,110 @@
             </div>
         </div>
     </div>
+
+
+    {# ---------------- Nuevo producto / Editar producto (modal) ---------------- #}
+    {# Solo nivel 3. Cada campo se llama igual que en la API (name="precio_oferta"...),
+       asi admin.js manda el formulario tal cual con FormData #}
+    {% if puede_editar_productos %}
+        <div class="modal fade" id="modal-producto" tabindex="-1" aria-labelledby="producto-titulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+                <form class="modal-content" id="form-producto" novalidate>
+                    <div class="modal-header">
+                        <h2 class="modal-title h5 fw-bold" id="producto-titulo">Nuevo producto</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="prod-categoria" class="form-label">Categoría</label>
+                                <select class="form-select" id="prod-categoria" name="categoria" required></select>
+                                <div class="invalid-feedback"></div>
+                                <div class="form-text">El código se asigna solo según la categoría.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="prod-genero" class="form-label">Género</label>
+                                <select class="form-select" id="prod-genero" name="genero" required>
+                                    <option value="Unisex">Unisex</option>
+                                    <option value="Hombre">Hombre</option>
+                                    <option value="Mujer">Mujer</option>
+                                </select>
+                                <div class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="prod-nombre" class="form-label">Nombre</label>
+                                <input type="text" class="form-control" id="prod-nombre" name="nombre"
+                                       minlength="3" maxlength="120" required>
+                                <div class="invalid-feedback"></div>
+                            </div>
+                            <div class="col-12">
+                                <label for="prod-descripcion" class="form-label">Descripción</label>
+                                <textarea class="form-control" id="prod-descripcion" name="descripcion" rows="3"
+                                          minlength="10" maxlength="2000" required></textarea>
+                                <div class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="prod-precio" class="form-label">Precio (USD)</label>
+                                <input type="number" class="form-control" id="prod-precio" name="precio"
+                                       min="0.01" max="9999.99" step="0.01" required>
+                                <div class="invalid-feedback"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="prod-oferta" class="form-label">Precio de oferta</label>
+                                <input type="number" class="form-control" id="prod-oferta" name="precio_oferta"
+                                       min="0.01" max="9999.99" step="0.01" placeholder="Sin oferta">
+                                <div class="invalid-feedback"></div>
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" role="switch"
+                                           id="prod-destacado" name="destacado">
+                                    <label class="form-check-label" for="prod-destacado">Destacado en la portada</label>
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="prod-material" class="form-label">Material <span class="text-secondary">(opcional)</span></label>
+                                <input type="text" class="form-control" id="prod-material" name="material" maxlength="80">
+                                <div class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="prod-foto" class="form-label">Foto</label>
+                                <input type="file" class="form-control" id="prod-foto" name="foto"
+                                       accept="image/jpeg,image/png,image/webp">
+                                <div class="invalid-feedback"></div>
+                                <div class="form-text">
+                                    JPG, PNG o WebP, hasta 5 MB y de al menos 300 px por lado.
+                                    Se guarda como WebP de hasta 1200 px.
+                                    <span id="prod-foto-ayuda-editar" hidden>Si no eliges otra, se queda la actual.</span>
+                                </div>
+                                <img id="prod-foto-vista" class="foto-vista-previa" alt="Vista previa de la foto" hidden>
+                            </div>
+
+                            {# Las casillas las arma admin.js segun la categoria elegida #}
+                            <fieldset class="col-12" id="prod-tallas">
+                                <legend class="form-label fs-6 mb-1">Stock inicial por talla</legend>
+                                <p class="form-text mt-0">
+                                    Deja vacía una talla que no se vende. Después el stock se repone en la pestaña Inventario.
+                                </p>
+                                <div class="row row-cols-3 row-cols-md-6 g-2" id="prod-tallas-campos"></div>
+                                <div class="text-danger small mt-2" id="prod-tallas-aviso" hidden></div>
+                            </fieldset>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn-rge" id="btn-guardar-producto">Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    {% endif %}
 {% endblock %}
 
 {% block scripts %}

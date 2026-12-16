@@ -2,8 +2,8 @@
 // ADMIN.JS
 // Solo en panel.html. El servidor ya comprobo que es administrador
 // y las pestanas las maneja Bootstrap. Aqui se llenan las tablas con
-// la API, se repone stock, se cambia el estado de los pedidos y se
-// marcan los mensajes como leidos o respondidos.
+// la API, se crean y editan productos, se repone stock, se cambia el
+// estado de los pedidos y se marcan los mensajes como leidos o respondidos.
 // ============================================================
 document.addEventListener("DOMContentLoaded", async function () {
 
@@ -15,9 +15,18 @@ document.addEventListener("DOMContentLoaded", async function () {
 
     // Lo que dejo el servidor en el HTML
     const puedeGestionar = panel.dataset.puedeGestionar === "si";
+    const puedeEditarProductos = panel.dataset.puedeEditarProductos === "si";
     const transiciones = JSON.parse(document.getElementById("transiciones").textContent);
     const modalMensaje = bootstrap.Modal.getOrCreateInstance(document.getElementById("modal-mensaje"));
     let mensajeAbierto = null;
+
+    // Productos: lo ultimo que llego de la API y el que se esta editando
+    const formProducto = document.getElementById("form-producto");   // solo existe con nivel 3
+    const modalProducto = formProducto
+        ? bootstrap.Modal.getOrCreateInstance(document.getElementById("modal-producto"))
+        : null;
+    let datosProductos = { productos: [], categorias: [], tallas: [] };
+    let productoEditado = null;
 
 
 // ---------------- Botones y formularios ----------------
@@ -27,6 +36,16 @@ document.addEventListener("DOMContentLoaded", async function () {
     const formReponer = document.getElementById("form-reponer");   // no existe con nivel 1
     if (formReponer) {
         formReponer.addEventListener("submit", reponerStock);
+    }
+
+    if (formProducto) {
+        document.getElementById("btn-nuevo-producto").addEventListener("click", abrirNuevoProducto);
+        document.getElementById("prod-categoria").addEventListener("change", dibujarTallas);
+        document.getElementById("prod-foto").addEventListener("change", vistaPreviaFoto);
+        formProducto.addEventListener("submit", guardarProducto);
+        formProducto.addEventListener("input", function (evento) {
+            limpiarError(evento.target);   // al corregir un campo se le quita el rojo
+        });
     }
 
     document.getElementById("btn-marcar-leido").addEventListener("click", function () {
@@ -128,17 +147,335 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 // ---------------- Tabla de productos ----------------
+// Todos, tambien los inactivos y los agotados (la tienda no los muestra).
+// Con nivel 3 cada fila trae los botones Editar y Activar/Desactivar
     async function cargarProductos() {
-        await llenar("tabla-productos", "/productos", "productos", function (fila) {
-            return [
-                fila.codigo,
-                fila.nombre,
-                fila.categoria,
-                rgeFormatearPrecio(fila.precio_final),
-                fila.stock,
-                insignia(fila.disponible ? "Disponible" : "Agotado")
-            ];
+        const tabla = document.getElementById("tabla-productos");
+        const cuerpo = tabla.querySelector("tbody");
+        const columnas = tabla.querySelectorAll("thead th").length;
+
+        mensajeEnTabla(cuerpo, columnas, "Cargando...");
+
+        try {
+            datosProductos = await rgeApi("/productos/gestion");
+        } catch (error) {
+            mensajeEnTabla(cuerpo, columnas, error.mensaje);
+            return;
+        }
+
+        const productos = datosProductos.productos;
+        const inactivos = productos.filter(function (p) { return !p.activo; }).length;
+        const agotados = productos.filter(function (p) { return p.stock === 0; }).length;
+
+        document.getElementById("productos-contador").textContent =
+            productos.length + " productos  ·  inactivos: " + inactivos +
+            "  ·  agotados: " + agotados;
+
+        llenarCategorias();
+
+        if (productos.length === 0) {
+            mensajeEnTabla(cuerpo, columnas, "Todavía no hay productos.");
+            return;
+        }
+
+        cuerpo.textContent = "";
+
+        productos.forEach(function (producto) {
+            const fila = document.createElement("tr");
+
+            if (!producto.activo) {
+                fila.className = "fila-inactiva";
+            }
+
+            const foto = crear("img", "miniatura-producto");
+            foto.src = producto.imagen_url;
+            foto.alt = producto.nombre;
+            foto.loading = "lazy";
+
+            [
+                foto,
+                crear("span", "text-nowrap", producto.codigo),
+                producto.nombre,
+                producto.categoria,
+                celdaPrecio(producto),
+                producto.stock === 0 ? insignia("Agotado") : producto.stock,
+                insignia(producto.activo ? "Activo" : "Inactivo")
+            ].forEach(function (valor) {
+                fila.appendChild(crearCelda(valor));
+            });
+
+            if (puedeEditarProductos) {
+                fila.appendChild(crearCelda(accionesProducto(producto)));
+            }
+
+            cuerpo.appendChild(fila);
         });
+    }
+
+    // Con oferta se ve el precio de oferta y, al lado, el normal tachado
+    function celdaPrecio(producto) {
+        if (producto.precio_oferta === null) {
+            return rgeFormatearPrecio(producto.precio);
+        }
+
+        const caja = crear("span", "text-nowrap", rgeFormatearPrecio(producto.precio_oferta) + " ");
+        caja.appendChild(crear("del", "text-secondary small", rgeFormatearPrecio(producto.precio)));
+        return caja;
+    }
+
+    function accionesProducto(producto) {
+        const grupo = crear("div", "d-flex gap-1 flex-nowrap");
+
+        const editar = crear("button", "btn btn-sm btn-outline-dark", "Editar");
+        editar.type = "button";
+        editar.addEventListener("click", function () {
+            abrirEdicion(producto);
+        });
+
+        const estado = crear("button",
+            "btn btn-sm " + (producto.activo ? "btn-outline-danger" : "btn-outline-success"),
+            producto.activo ? "Desactivar" : "Activar");
+        estado.type = "button";
+        estado.addEventListener("click", function () {
+            cambiarActivo(producto, estado);
+        });
+
+        grupo.appendChild(editar);
+        grupo.appendChild(estado);
+        return grupo;
+    }
+
+
+// ---------------- Formulario de producto: nuevo ----------------
+// El mismo modal sirve para crear y para editar
+    function abrirNuevoProducto() {
+        productoEditado = null;
+        formProducto.reset();
+        limpiarErroresProducto();
+
+        document.getElementById("producto-titulo").textContent = "Nuevo producto";
+        document.getElementById("prod-categoria").disabled = false;
+        document.getElementById("prod-tallas").hidden = false;
+        document.getElementById("prod-foto-ayuda-editar").hidden = true;
+
+        mostrarVistaPrevia(null);
+        dibujarTallas();
+        modalProducto.show();
+    }
+
+
+// ---------------- Formulario de producto: editar ----------------
+// La categoria no se cambia (de ella sale el codigo) y las tallas
+// se manejan en la pestana Inventario, por eso aqui se esconden
+    function abrirEdicion(producto) {
+        productoEditado = producto;
+        formProducto.reset();
+        limpiarErroresProducto();
+
+        document.getElementById("producto-titulo").textContent = "Editar " + producto.codigo;
+        escribirCampo("prod-categoria", producto.categoria_slug);
+        document.getElementById("prod-categoria").disabled = true;
+        escribirCampo("prod-nombre", producto.nombre);
+        escribirCampo("prod-descripcion", producto.descripcion);
+        escribirCampo("prod-precio", producto.precio.toFixed(2));
+        escribirCampo("prod-oferta",
+            producto.precio_oferta === null ? "" : producto.precio_oferta.toFixed(2));
+        escribirCampo("prod-genero", producto.genero);
+        escribirCampo("prod-material", producto.material);
+        document.getElementById("prod-destacado").checked = producto.destacado;
+
+        document.getElementById("prod-tallas").hidden = true;
+        document.getElementById("prod-tallas-campos").textContent = "";   // al editar no se envian
+        document.getElementById("prod-foto-ayuda-editar").hidden = false;
+
+        mostrarVistaPrevia(producto.imagen_url);
+        modalProducto.show();
+    }
+
+
+// ---------------- Menu de categorias ----------------
+// Se llena una sola vez con lo que mando la API
+    function llenarCategorias() {
+        const select = document.getElementById("prod-categoria");
+
+        if (!select || select.options.length > 0) {
+            return;
+        }
+
+        datosProductos.categorias.forEach(function (categoria) {
+            const opcion = crear("option", "", categoria.nombre);
+            opcion.value = categoria.slug;
+            select.appendChild(opcion);
+        });
+    }
+
+
+// ---------------- Casillas de stock por talla ----------------
+// Los accesorios solo usan talla unica (U); la ropa, todas menos la U.
+// Una casilla vacia significa que esa talla no se vende
+    function dibujarTallas() {
+        const contenedor = document.getElementById("prod-tallas-campos");
+        const esAccesorio = valorCampo("prod-categoria") === "accesorios";
+
+        contenedor.textContent = "";
+
+        datosProductos.tallas.forEach(function (talla) {
+            if (esAccesorio !== (talla === "U")) {
+                return;
+            }
+
+            const columna = crear("div", "col");
+            const etiqueta = crear("label", "form-label small fw-bold mb-1", talla);
+            const campo = crear("input", "form-control");
+
+            campo.type = "number";
+            campo.id = "prod-stock-" + talla;
+            campo.name = "stock_" + talla;
+            campo.min = "0";
+            campo.max = "1000";
+            campo.placeholder = "-";
+            etiqueta.htmlFor = campo.id;
+
+            columna.appendChild(etiqueta);
+            columna.appendChild(campo);
+            columna.appendChild(crear("div", "invalid-feedback"));
+            contenedor.appendChild(columna);
+        });
+    }
+
+
+// ---------------- Vista previa de la foto ----------------
+// Aqui se revisa el tipo y el peso solo para avisar antes de subir;
+// el servidor igual vuelve a revisar todo
+    function vistaPreviaFoto() {
+        const campo = document.getElementById("prod-foto");
+        const archivo = campo.files[0];
+
+        limpiarError(campo);
+
+        if (!archivo) {
+            mostrarVistaPrevia(productoEditado ? productoEditado.imagen_url : null);
+            return;
+        }
+
+        if (["image/jpeg", "image/png", "image/webp"].indexOf(archivo.type) === -1) {
+            campo.value = "";
+            mostrarError(campo, "La foto debe ser JPG, PNG o WebP");
+            return;
+        }
+
+        if (archivo.size > 5 * 1024 * 1024) {
+            campo.value = "";
+            mostrarError(campo, "La foto no puede pesar más de 5 MB");
+            return;
+        }
+
+        mostrarVistaPrevia(URL.createObjectURL(archivo));
+    }
+
+    function mostrarVistaPrevia(direccion) {
+        const vista = document.getElementById("prod-foto-vista");
+
+        if (vista.src.startsWith("blob:")) {
+            URL.revokeObjectURL(vista.src);   // libera la memoria de la vista anterior
+        }
+
+        if (direccion) {
+            vista.src = direccion;
+            vista.hidden = false;
+        } else {
+            vista.removeAttribute("src");
+            vista.hidden = true;
+        }
+    }
+
+
+// ---------------- Guardar (crear o editar) ----------------
+// Va como FormData y no como JSON porque lleva la foto. Cada campo
+// del formulario se llama igual que en la API
+    async function guardarProducto(evento) {
+        evento.preventDefault();
+        limpiarErroresProducto();
+
+        const boton = document.getElementById("btn-guardar-producto");
+        const ruta = productoEditado
+            ? "/productos/gestion/" + encodeURIComponent(productoEditado.codigo)
+            : "/productos/gestion/nuevo";
+
+        boton.disabled = true;
+        boton.textContent = "Guardando...";
+
+        try {
+            const respuesta = await rgeApi(ruta, {
+                method: "POST",
+                body: new FormData(formProducto)
+            });
+            rgeNotificar(respuesta.mensaje + ": " + respuesta.codigo, "exito");
+            modalProducto.hide();
+            await Promise.all([cargarProductos(), cargarInventario(), cargarResumen()]);
+
+        } catch (error) {
+            mostrarErrorProducto(error);
+
+        } finally {
+            boton.disabled = false;
+            boton.textContent = "Guardar";
+        }
+    }
+
+    // El servidor dice en que campo esta el error y se pinta ese campo
+    function mostrarErrorProducto(error) {
+        if (error.campo === "tallas") {
+            const aviso = document.getElementById("prod-tallas-aviso");
+            aviso.textContent = error.mensaje;
+            aviso.hidden = false;
+            return;
+        }
+
+        const campo = error.campo ? formProducto.elements.namedItem(error.campo) : null;
+
+        if (campo) {
+            mostrarError(campo, error.mensaje);
+            campo.focus();
+        } else {
+            rgeNotificar(error.mensaje, "aviso");
+        }
+    }
+
+    function limpiarErroresProducto() {
+        formProducto.querySelectorAll(".is-invalid").forEach(limpiarError);
+
+        const aviso = document.getElementById("prod-tallas-aviso");
+        aviso.textContent = "";
+        aviso.hidden = true;
+    }
+
+
+// ---------------- Activar o desactivar ----------------
+// Desactivar lo saca de la tienda pero no lo borra: los pedidos viejos lo necesitan
+    async function cambiarActivo(producto, boton) {
+        const activar = !producto.activo;
+
+        if (!activar && !window.confirm("¿Desactivar " + producto.nombre +
+                "? Dejará de verse en la tienda, pero no se borra.")) {
+            return;
+        }
+
+        boton.disabled = true;
+
+        try {
+            const respuesta = await rgeApi(
+                "/productos/gestion/" + encodeURIComponent(producto.codigo) + "/activo", {
+                    method: "PATCH",
+                    cuerpo: { activo: activar }
+                });
+            rgeNotificar(respuesta.mensaje + ": " + producto.codigo, "exito");
+            await Promise.all([cargarProductos(), cargarInventario(), cargarResumen()]);
+
+        } catch (error) {
+            rgeNotificar(error.mensaje, "aviso");
+            boton.disabled = false;
+        }
     }
 
 
@@ -568,7 +905,9 @@ document.addEventListener("DOMContentLoaded", async function () {
             "Leido": "text-bg-secondary",
             "Respondido": "text-bg-success",
             "Disponible": "text-bg-success",
-            "Agotado": "text-bg-danger"
+            "Agotado": "text-bg-danger",
+            "Activo": "text-bg-success",
+            "Inactivo": "text-bg-secondary"
         };
         return crear("span", "badge " + (colores[estado] || "text-bg-light"), estado);
     }
@@ -582,6 +921,26 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         fila.appendChild(celda);
         cuerpo.appendChild(fila);
+    }
+
+    // Bootstrap pinta en rojo el campo con is-invalid y muestra el
+    // texto del .invalid-feedback que esta justo debajo
+    function mostrarError(elemento, mensaje) {
+        const aviso = elemento.parentElement.querySelector(".invalid-feedback");
+
+        if (aviso) {
+            aviso.textContent = mensaje;
+        }
+        elemento.classList.add("is-invalid");
+    }
+
+    function limpiarError(elemento) {
+        const aviso = elemento.parentElement.querySelector(".invalid-feedback");
+
+        if (aviso) {
+            aviso.textContent = "";
+        }
+        elemento.classList.remove("is-invalid");
     }
 
     function valorCampo(id) {

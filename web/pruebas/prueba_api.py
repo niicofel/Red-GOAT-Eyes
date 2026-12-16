@@ -182,8 +182,10 @@ def probar_productos():
     titulo("PRODUCTOS: catalogo, busqueda, detalle y disponibilidad")
     respuesta = NAVEGADOR.get("/api/productos")
     datos = respuesta.json()
-    comprobar("GET /api/productos devuelve los 24 productos",
-              respuesta.status_code == 200 and datos["total"] == 24 == len(datos["productos"]))
+    disponibles = consultar_valor("SELECT COUNT(*) FROM v_catalogo_publico WHERE disponible")
+    comprobar(f"GET /api/productos devuelve los {disponibles} productos disponibles",
+              respuesta.status_code == 200
+              and datos["total"] == disponibles == len(datos["productos"]) > 0)
 
     datos = NAVEGADOR.get("/api/productos?categoria=hoodies").json()
     comprobar("?categoria=hoodies devuelve solo hoodies",
@@ -615,8 +617,10 @@ def probar_panel():
 
     # --- Inventario y reposicion ---
     datos = admin.get("/api/productos/inventario").json()
-    comprobar("El inventario trae las 72 combinaciones de producto y talla",
-              datos["total"] == 72 == len(datos["inventario"]))
+    combinaciones = consultar_valor("""SELECT COUNT(*) FROM producto_talla pt
+                                       JOIN producto p USING (id_producto) WHERE p.activo""")
+    comprobar(f"El inventario trae las {combinaciones} combinaciones de producto y talla activas",
+              datos["total"] == combinaciones == len(datos["inventario"]) > 0)
 
     talla_m = NAVEGADOR.get("/api/productos/RGE-HOO-004").json()["tallas"][1]
     antes = talla_m["stock"]
@@ -682,8 +686,9 @@ def probar_panel():
                   respuesta.status_code == 200 and procesar.call_args.args == (5,))
 
     # --- Reportes ---
-    comprobar("El resumen cuenta los 24 productos activos",
-              admin.get("/api/reportes/resumen").json().get("productos") == 24)
+    activos = consultar_valor("SELECT COUNT(*) FROM producto WHERE activo")
+    comprobar(f"El resumen cuenta los {activos} productos activos",
+              admin.get("/api/reportes/resumen").json().get("productos") == activos)
     respuesta = admin.get("/api/reportes/ventas?desde=2026-01-01&hasta=2026-12-31")
     comprobar("Ventas con rango de fechas: 200", respuesta.status_code == 200)
     respuesta = admin.get("/api/reportes/ventas?desde=13-12-2026")
