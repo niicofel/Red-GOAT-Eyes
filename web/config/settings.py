@@ -101,6 +101,11 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
 
+# ---------------- Fotos subidas desde el panel ----------------
+# Viven en web/media/ (fuera de Git) y se ven en /media/...
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 
 # ---------------- Registro (logs) ----------------
 # Muestra en "docker compose logs web" los avisos del nucleo y de la API,

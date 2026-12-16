@@ -4,6 +4,9 @@
 # Aqui esta la fabrica que convierte una fila de SQL en el
 # objeto correcto: Hoodie, Pantalon o Accesorio.
 # ============================================================
+from django.db import transaction
+
+from nucleo.database import consultar_todos_admin, consultar_uno_admin, ejecutar_admin
 from nucleo.models.accesorio import Accesorio
 from nucleo.models.categoria import Categoria
 from nucleo.models.hoodie import Hoodie
@@ -283,3 +286,119 @@ class ProductoRepository(BaseRepository):
         llamar_procedimiento("sp_reponer_stock",
                              (codigo_producto, codigo_talla, cantidad, id_administrador))
         return True
+
+
+
+
+# ============================================================
+# GESTION DE PRODUCTOS DESDE EL PANEL
+# Todo esto usa la conexion del panel (rge_panel): la tienda
+# (rge_flask) no tiene permiso para crear ni modificar productos.
+# Lo que escribe va dentro de transaction.atomic(using="panel"):
+# o se guarda todo, o no se guarda nada.
+# ============================================================
+
+# ---------------- Todos los productos, tambien inactivos y agotados ----------------
+    def listar_para_panel(self):
+        return consultar_todos_admin("""
+            SELECT p.codigo, p.nombre, p.descripcion, p.precio, p.precio_oferta,
+                   p.imagen_principal, p.material, p.genero, p.activo, p.destacado,
+                   c.nombre AS categoria, c.slug AS categoria_slug,
+                   COALESCE(SUM(pt.stock), 0)::INT AS stock,
+                   STRING_AGG(t.codigo, ',' ORDER BY t.orden) AS tallas
+            FROM      producto p
+            JOIN      categoria c ON c.id_categoria = p.id_categoria
+            LEFT JOIN producto_talla pt ON pt.id_producto = p.id_producto
+            LEFT JOIN talla t ON t.id_talla = pt.id_talla
+            GROUP BY  p.id_producto, c.nombre, c.slug
+            ORDER BY  p.codigo
+        """)
+
+    def categorias_activas(self):
+        return consultar_todos_admin("""
+            SELECT id_categoria, nombre, slug FROM categoria
+            WHERE  activa = TRUE ORDER BY id_categoria
+        """)
+
+    def todas_las_tallas(self):
+        return consultar_todos_admin("SELECT codigo, descripcion FROM talla ORDER BY orden")
+
+    def foto_actual(self, codigo):
+        fila = consultar_uno_admin("SELECT imagen_principal FROM producto WHERE codigo = %s",
+                                   (codigo,))
+        return fila["imagen_principal"] if fila else None
+
+
+# ---------------- Siguiente codigo libre ----------------
+# Si el ultimo hoodie es RGE-HOO-008, el siguiente es RGE-HOO-009
+    def siguiente_codigo(self, prefijo):
+        fila = consultar_uno_admin("""
+            SELECT COALESCE(MAX(RIGHT(codigo, 3)::INT), 0) + 1 AS numero
+            FROM   producto
+            WHERE  codigo LIKE %s
+        """, (f"RGE-{prefijo}-%",))
+        return f"RGE-{prefijo}-{fila['numero']:03d}"
+
+
+# ---------------- Crear un producto con sus tallas y su foto ----------------
+# Las tallas nacen con stock 0 y el stock inicial entra con
+# sp_reponer_stock: asi queda registrado en la auditoria
+    def crear(self, datos, stock_por_talla, id_administrador):
+        with transaction.atomic(using="panel"):
+            fila = consultar_uno_admin("""
+                INSERT INTO producto (id_categoria, codigo, nombre, descripcion, precio,
+                                      precio_oferta, imagen_principal, material, genero,
+                                      destacado)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id_producto
+            """, (datos["id_categoria"], datos["codigo"], datos["nombre"], datos["descripcion"],
+                  datos["precio"], datos["precio_oferta"], datos["imagen_principal"],
+                  datos["material"], datos["genero"], datos["destacado"]))
+            id_producto = fila["id_producto"]
+
+            for codigo_talla, cantidad in stock_por_talla.items():
+                ejecutar_admin("""
+                    INSERT INTO producto_talla (id_producto, id_talla, stock)
+                    SELECT %s, id_talla, 0 FROM talla WHERE codigo = %s
+                """, (id_producto, codigo_talla))
+                if cantidad > 0:
+                    ejecutar_admin("CALL sp_reponer_stock(%s, %s, %s, %s)",
+                                   (datos["codigo"], codigo_talla, cantidad, id_administrador))
+
+            ejecutar_admin("""
+                INSERT INTO imagen_producto (id_producto, url, alt_text, orden)
+                VALUES (%s, %s, %s, 1)
+            """, (id_producto, datos["imagen_principal"], datos["alt_text"]))
+        return id_producto
+
+
+# ---------------- Editar los datos (y la foto, si llega una nueva) ----------------
+# El trigger trg_auditar_producto guarda en la auditoria el antes y el despues
+    def actualizar(self, codigo, datos, nueva_foto=None):
+        with transaction.atomic(using="panel"):
+            fila = consultar_uno_admin("""
+                UPDATE producto
+                SET    nombre = %s, descripcion = %s, precio = %s, precio_oferta = %s,
+                       material = %s, genero = %s, destacado = %s,
+                       imagen_principal = COALESCE(%s, imagen_principal)
+                WHERE  codigo = %s
+                RETURNING id_producto
+            """, (datos["nombre"], datos["descripcion"], datos["precio"], datos["precio_oferta"],
+                  datos["material"], datos["genero"], datos["destacado"], nueva_foto, codigo))
+            if fila is None:
+                return False
+
+            ejecutar_admin("""
+                UPDATE imagen_producto
+                SET    alt_text = %s, url = COALESCE(%s, url)
+                WHERE  id_producto = %s AND orden = 1
+            """, (datos["alt_text"], nueva_foto, fila["id_producto"]))
+        return True
+
+
+# ---------------- Activar o desactivar ----------------
+# Un producto nunca se borra: los pedidos viejos lo necesitan
+    def cambiar_activo(self, codigo, activo):
+        with transaction.atomic(using="panel"):
+            return ejecutar_admin("UPDATE producto SET activo = %s WHERE codigo = %s",
+                                  (activo, codigo)) > 0

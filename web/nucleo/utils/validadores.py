@@ -6,6 +6,7 @@
 # ============================================================
 import re
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from nucleo.utils.excepciones import ErrorValidacion
 
@@ -121,6 +122,34 @@ def validar_entero(valor, campo, minimo=None, maximo=None):
 def validar_cantidad(valor, campo="cantidad"):
     return validar_entero(valor, campo, minimo=1, maximo=999)
 
+
+# ---------------- Precios ----------------
+# Decimal y no float: con dinero no se puede perder ni un centavo.
+# Acepta "35", "35.5" o "35,50"; devuelve Decimal("35.50")
+def validar_precio(valor, campo="precio", obligatorio=True):
+    texto = texto_limpio(valor).replace(",", ".")
+    if not texto:
+        if obligatorio:
+            raise ErrorValidacion(campo, "El precio es obligatorio")
+        return None
+    try:
+        precio = Decimal(texto)
+    except InvalidOperation:
+        raise ErrorValidacion(campo, "Debe ser un numero, por ejemplo 35.00")
+    if not precio.is_finite() or precio <= 0:
+        raise ErrorValidacion(campo, "Debe ser mayor que cero")
+    if precio > Decimal("9999.99"):
+        raise ErrorValidacion(campo, "No puede superar 9999.99")
+    if precio != precio.quantize(Decimal("0.01")):
+        raise ErrorValidacion(campo, "Usa como maximo dos decimales")
+    return precio.quantize(Decimal("0.01"))
+
+
+
+# ---------------- Casillas de un formulario ----------------
+# Una casilla marcada llega como "on"; una sin marcar ni siquiera llega
+def leer_casilla(valor):
+    return texto_limpio(valor).lower() in ("1", "true", "si", "on", "yes")
 
 
 # ---------------- Fecha de nacimiento ----------------

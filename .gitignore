@@ -157,3 +157,10 @@ logs/
 # Mantener carpetas vacias
 # ===========================
 !.gitkeep
+
+
+# ===========================
+# Fotos subidas desde el panel
+# Se respaldan aparte (fase 7D), no van a Git
+# ===========================
+web/media/

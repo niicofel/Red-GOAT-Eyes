@@ -1,5 +1,6 @@
 """Entorno de Jinja2: funciones de Django disponibles dentro de las plantillas."""
 from api.sesion import usuario_actual
+from django.conf import settings
 from django.templatetags.static import static
 from django.urls import reverse
 from jinja2 import Environment
@@ -10,10 +11,16 @@ def url(nombre, **parametros):
     return reverse(nombre, kwargs=parametros or None)
 
 
-# Las imagenes de la base dicen "assets/img/..." (rutas de la version Flask);
-# en Django viven en static/img/...  imagen(p.imagen) -> /static/img/...
+# Hay dos tipos de imagenes en la base:
+#   - las del catalogo inicial dicen "assets/img/..." (rutas de la version
+#     Flask) y viven en static/img/...   -> /static/img/...
+#   - las que se suben desde el panel dicen "media/productos/..." y viven
+#     en web/media/productos/...         -> /media/productos/...
 def imagen(ruta):
-    return static((ruta or "").removeprefix("assets/"))
+    ruta = ruta or ""
+    if ruta.startswith("media/"):
+        return settings.MEDIA_URL + ruta.removeprefix("media/")
+    return static(ruta.removeprefix("assets/"))
 
 
 def environment(**opciones):
@@ -22,6 +29,6 @@ def environment(**opciones):
         "static": static,                   # {{ static('css/rge.css') }}
         "url": url,                         # {{ url('inicio') }}
         "usuario_actual": usuario_actual,   # quien esta conectado (o None)
-        "imagen": imagen,                   # {{ imagen('img/logo.png') }}
+        "imagen": imagen,                   # {{ imagen(p.imagen) }}
     })
     return entorno

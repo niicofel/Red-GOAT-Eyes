@@ -1,10 +1,12 @@
 # ============================================================
 # VISTAS DE PRODUCTOS
 # Catalogo, busqueda, destacados, disponibilidad y detalle (publico),
-# mas inventario y reposicion (panel). Antes: routes/productos_bp.py
+# mas inventario, reposicion y gestion de productos (panel).
+# Antes: routes/productos_bp.py
 # ============================================================
+from config.jinja2 import imagen
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from nucleo.services import ProductoService
 
 from api.respuestas import leer_json, parametro_entero
@@ -78,3 +80,50 @@ def disponibilidad(request, id_producto_talla):
 @require_GET
 def detalle(request, codigo):
     return JsonResponse(_servicio.detalle(codigo))
+
+
+
+# ============================================================
+# GESTION DE PRODUCTOS (PANEL)
+# Crear y editar llegan como formulario (multipart/form-data) y no
+# como JSON, porque traen la foto. Por eso editar es POST y no PATCH:
+# Django solo lee formularios con archivos cuando llegan por POST.
+# Ver la lista: cualquier admin. Crear, editar o desactivar: nivel 3.
+# ============================================================
+
+# ---------------- Todos los productos, tambien inactivos y agotados ----------------
+@require_GET
+@requiere_admin()
+def gestion(request):
+    datos = _servicio.listar_panel()
+    for producto in datos["productos"]:
+        producto["imagen_url"] = imagen(producto["imagen"])  # la misma ruta que usa la tienda
+    datos["total"] = len(datos["productos"])
+    return JsonResponse(datos)
+
+
+# ---------------- Crear un producto ----------------
+@require_POST
+@requiere_admin(nivel_minimo=3)
+def gestion_crear(request):
+    actual = usuario_actual(request)
+    codigo = _servicio.crear(request.POST, request.FILES.get("foto"), actual["id_usuario"])
+    return JsonResponse({"mensaje": "Producto creado", "codigo": codigo}, status=201)
+
+
+# ---------------- Editar datos y, si llega, la foto ----------------
+@require_POST
+@requiere_admin(nivel_minimo=3)
+def gestion_editar(request, codigo):
+    codigo = _servicio.editar(codigo, request.POST, request.FILES.get("foto"))
+    return JsonResponse({"mensaje": "Producto actualizado", "codigo": codigo})
+
+
+# ---------------- Activar o desactivar ----------------
+@require_http_methods(["PATCH"])
+@requiere_admin(nivel_minimo=3)
+def gestion_activo(request, codigo):
+    datos = leer_json(request)
+    activo = _servicio.cambiar_activo(codigo, datos.get("activo"))
+    return JsonResponse({"mensaje": "Producto activado" if activo else "Producto desactivado",
+                         "codigo": codigo.upper(), "activo": activo})

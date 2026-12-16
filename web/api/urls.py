@@ -21,6 +21,10 @@ urlpatterns = [
     path("productos/inventario", productos.inventario),
     path("productos/reponer", productos.reponer),
     path("productos/disponibilidad/<int:id_producto_talla>", productos.disponibilidad),
+    path("productos/gestion", productos.gestion),
+    path("productos/gestion/nuevo", productos.gestion_crear),
+    path("productos/gestion/<str:codigo>", productos.gestion_editar),
+    path("productos/gestion/<str:codigo>/activo", productos.gestion_activo),
     path("productos/<str:codigo>", productos.detalle),
 
     # ---------------- Contacto ----------------
