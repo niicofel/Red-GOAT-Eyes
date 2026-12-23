@@ -94,8 +94,11 @@ TEMPLATES = [
 # ---------------- Base de datos ----------------
 # Dos conexiones con roles distintos, igual que en Flask:
 #   default -> rge_flask (tienda)     panel -> rge_panel (reportes)
-# La conexion se reutiliza 60 s; antes de usarla se comprueba que siga viva
-# (por ejemplo, despues de reiniciar la base o de restaurar un respaldo).
+# En produccion la conexion se reutiliza 60 s; antes de usarla se comprueba
+# que siga viva (por ejemplo, despues de reiniciar la base o de restaurar un
+# respaldo). En desarrollo se cierra al terminar cada peticion: runserver usa
+# un hilo por cada conexion del navegador, y cada hilo se quedaria con la suya
+# hasta pasar el limite de 5 conexiones de rge_panel.
 def _conexion(usuario, variable_clave):
     return {
         "ENGINE": "django.db.backends.postgresql",
@@ -104,7 +107,7 @@ def _conexion(usuario, variable_clave):
         "NAME": os.environ["POSTGRES_DB"],
         "USER": usuario,
         "PASSWORD": os.environ[variable_clave],
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": 0 if DEBUG else 60,
         "CONN_HEALTH_CHECKS": True,
     }
 
