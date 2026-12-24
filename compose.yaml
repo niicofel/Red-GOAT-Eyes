@@ -23,6 +23,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql   # en postgres:18 se monta aqui, ya no en /data
       - ./database/init:/docker-entrypoint-initdb.d:ro
+      - ./database/cambios:/cambios:ro   # una base nueva tambien recibe los cambios
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -73,6 +74,24 @@ services:
       - ./database/respaldo:/respaldo:ro   # el script
       - ./respaldos:/respaldos             # donde quedan los respaldos
       - ./web/media:/media                 # las fotos subidas desde el panel
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cambios:
+    image: postgres:18
+    profiles: ["herramientas"]       # igual que respaldo: solo con "docker compose run"
+    env_file: .env
+    environment:
+      TZ: America/Guayaquil
+      PGHOST: db                     # psql se conecta a la base por la red de Docker
+    entrypoint: ["bash", "/cambios/cambios.sh"]
+    command: ["ver"]                 # sin "aplicar" solo muestra: no toca nada
+    volumes:
+      - ./database/cambios:/cambios:ro     # el script y los cambios numerados
+      - ./database/respaldo:/respaldo:ro   # hace un respaldo antes de aplicar
+      - ./respaldos:/respaldos
+      - ./web/media:/media
     depends_on:
       db:
         condition: service_healthy

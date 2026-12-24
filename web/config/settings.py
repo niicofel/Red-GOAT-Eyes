@@ -98,7 +98,7 @@ TEMPLATES = [
 # que siga viva (por ejemplo, despues de reiniciar la base o de restaurar un
 # respaldo). En desarrollo se cierra al terminar cada peticion: runserver usa
 # un hilo por cada conexion del navegador, y cada hilo se quedaria con la suya
-# hasta pasar el limite de 5 conexiones de rge_panel.
+# hasta pasar el limite de conexiones de rge_panel.
 def _conexion(usuario, variable_clave):
     return {
         "ENGINE": "django.db.backends.postgresql",
